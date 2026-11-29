@@ -13,28 +13,31 @@ type BotaoDePanicoProps = {
   onPress: () => void;
   /** Alertas guardados no aparelho que o servidor ainda não confirmou. */
   pendentes: number;
-  /** Distância da borda de baixo (acima da navegação, quando ela existe). */
-  margemInferior: number;
+  /** Folga embaixo (barra de gestos) quando a tela não tem a navegação inferior. */
+  margemInferior?: number;
 };
 
 /**
- * Botão de pânico (US08.03): vermelho, com ícone e texto, sempre à vista durante a rota. O toque só inicia uma
+ * Botão de pânico (US08.03): vermelho, com ícone e texto, sempre à vista durante a rota. Fica numa faixa PRÓPRIA
+ * entre o conteúdo e a navegação (não flutua por cima), então nunca cobre um botão de ação. O toque só inicia uma
  * contagem de 5 s com "Cancelar", para não disparar sem querer. Não é bloqueado por movimento: é emergência.
  */
-export function BotaoDePanico({onPress, pendentes, margemInferior}: BotaoDePanicoProps) {
+export function BotaoDePanico({onPress, pendentes, margemInferior = 0}: BotaoDePanicoProps) {
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={pendentes > 0 ? 'Botão de pânico. Há um alerta guardado aguardando conexão' : 'Botão de pânico'}
-      accessibilityHint={`Inicia uma contagem de ${POLITICA_PANICO.contagemS} segundos e avisa o gestor com a sua localização`}
-      onPress={onPress}
-      style={({pressed}) => [e.botao, {bottom: margemInferior}, pressed && e.botaoPressionado]}>
-      <MaterialDesignIcons name="alert-octagon" size={28} color="#FFFFFF" />
-      <View>
-        <Text style={e.botaoTexto}>Pânico</Text>
-        {pendentes > 0 ? <Text style={e.botaoApoio}>Alerta guardado</Text> : null}
-      </View>
-    </Pressable>
+    <View style={[e.faixaDoBotao, {paddingBottom: 8 + margemInferior}]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={pendentes > 0 ? 'Botão de pânico. Há um alerta guardado aguardando conexão' : 'Botão de pânico'}
+        accessibilityHint={`Inicia uma contagem de ${POLITICA_PANICO.contagemS} segundos e avisa o gestor com a sua localização`}
+        onPress={onPress}
+        style={({pressed}) => [e.botao, pressed && e.botaoPressionado]}>
+        <MaterialDesignIcons name="alert-octagon" size={28} color="#FFFFFF" />
+        <View>
+          <Text style={e.botaoTexto}>Pânico</Text>
+          {pendentes > 0 ? <Text style={e.botaoApoio}>Alerta guardado</Text> : null}
+        </View>
+      </Pressable>
+    </View>
   );
 }
 

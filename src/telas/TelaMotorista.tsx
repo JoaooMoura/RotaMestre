@@ -850,33 +850,28 @@ export function TelaMotorista({
 
   const tela = telaDoFluxo();
 
-  // Botão de pânico e painel de emergência ficam por cima de qualquer tela enquanto a rota está ativa.
-  const sobreposicao = (comNavegacao: boolean) => (
-    <>
-      {botaoDePanicoVisivel ? (
-        <BotaoDePanico
-          onPress={panico.acionar}
-          pendentes={panico.pendentes}
-          margemInferior={(comNavegacao ? 96 : 24) + margemInferior}
-        />
-      ) : null}
-      {panico.painelAberto ? (
-        <PainelDoPanico
-          estado={panico.estado}
-          contatos={contatos.contatos}
-          aoCancelar={panico.cancelar}
-          aoFechar={panico.fechar}
-          aoLigar={abrirLink}
-        />
-      ) : null}
-    </>
-  );
+  // O botão de pânico ocupa uma faixa própria no fluxo da tela (acima da navegação, ou no pé das telas cheias), então
+  // nunca cobre um botão de ação. O painel de emergência é que fica por cima de tudo.
+  const faixaDePanico = (comNavegacao: boolean) =>
+    botaoDePanicoVisivel ? (
+      <BotaoDePanico onPress={panico.acionar} pendentes={panico.pendentes} margemInferior={comNavegacao ? 0 : margemInferior} />
+    ) : null;
+  const painelDePanico = panico.painelAberto ? (
+    <PainelDoPanico
+      estado={panico.estado}
+      contatos={contatos.contatos}
+      aoCancelar={panico.cancelar}
+      aoFechar={panico.fechar}
+      aoLigar={abrirLink}
+    />
+  ) : null;
 
   if (tela && FLUXOS_TELA_CHEIA.includes(fluxo)) {
     return (
       <View style={estilos.flex}>
         <TransicaoEntrada key={fluxo}>{tela}</TransicaoEntrada>
-        {sobreposicao(false)}
+        {faixaDePanico(false)}
+        {painelDePanico}
       </View>
     );
   }
@@ -888,12 +883,13 @@ export function TelaMotorista({
     <View style={estilos.telaComNavegacao}>
       <StatusBar barStyle="light-content" />
       <TransicaoEntrada key={chaveTela}>{tela ?? conteudoAba()}</TransicaoEntrada>
+      {faixaDePanico(true)}
       <NavegacaoInferior
         itens={ITENS_NAVEGACAO.map(item => (item.nome === 'Central' && aba !== 'Central' ? {...item, selo: naoLidas.total} : item))}
         ativa={abaDestacada}
         onPress={trocarAba}
       />
-      {sobreposicao(true)}
+      {painelDePanico}
     </View>
   );
 }

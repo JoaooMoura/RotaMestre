@@ -12,6 +12,7 @@ import {
 } from './OperacaoViewModel';
 import {servicoCompartilhamentoApi} from './CompartilhamentoViewModel';
 import {SessaoViewModel} from './SessaoViewModel';
+import {AndamentoDaRota} from './registroDeViagem';
 
 /** O que a tela raiz precisa de fora (injetado; nos testes entram falsos). */
 export type DependenciasDoApp = {
@@ -43,6 +44,8 @@ export type AppViewModel = {
   compartilharPosicao: boolean;
   /** Dados da viagem a gravar no aparelho (motorista com rota em andamento, com ou sem internet); nulo fora disso. */
   viagemParaGravar: {usuarioId: string; rotaId: string; rotaNome: string} | null;
+  /** Andamento da rota do motorista (paradas e se terminou), para o histórico saber como a viagem acabou. */
+  andamentoDaRota: AndamentoDaRota | null;
   /** Motorista com sessão: a programação é atualizada em segundo plano (US06.05). */
   atualizarEmSegundoPlano: boolean;
   recarregar: () => Promise<void>;
@@ -173,6 +176,19 @@ export function useAppViewModel(
     [rotaEmAndamento, usuario, estado],
   );
 
+  const andamentoDaRota = useMemo<AndamentoDaRota | null>(() => {
+    if (!usuario || usuario.papel !== 'motorista' || estado.tipo !== 'pronto') {
+      return null;
+    }
+    const paradas = estado.rota.paradas;
+    const encerradas = paradas.filter(p => p.status === 'Concluída' || p.status === 'Não realizada').length;
+    return {
+      paradasConcluidas: encerradas,
+      paradasTotal: paradas.length,
+      rotaConcluida: estado.rota.status === 'Concluída' || (paradas.length > 0 && encerradas === paradas.length),
+    };
+  }, [usuario, estado]);
+
   const sair = useCallback(() => {
     if (usuarioDaSessao) {
       // Antes de a sessão acabar (e o token sumir): o gestor deixa de ver a posição.
@@ -196,6 +212,7 @@ export function useAppViewModel(
     rotaEmAndamento,
     compartilharPosicao,
     viagemParaGravar,
+    andamentoDaRota,
     atualizarEmSegundoPlano: usuarioDaSessao?.papel === 'motorista',
     recarregar,
     atualizarSilenciosa,

@@ -3,23 +3,18 @@ import {cores} from './estilos';
 
 /** Estilos do botão de pânico, do painel de emergência e da faixa de alerta do gestor. */
 export const estilosPanico = StyleSheet.create({
-  // Botão sempre à vista durante a rota. Vermelho + ícone + texto (nunca só a cor).
+  // Botão sempre à vista durante a rota, numa faixa própria (no fluxo da tela, nunca por cima de outros botões).
+  // Vermelho + ícone + texto (nunca só a cor), largura total e 56 dp de altura: fácil de acertar com uma mão.
+  faixaDoBotao: {paddingHorizontal: 16, paddingTop: 8, backgroundColor: cores.fundo},
   botao: {
-    position: 'absolute',
-    left: 16,
     minHeight: 56,
-    minWidth: 56,
     paddingHorizontal: 16,
     borderRadius: 28,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 8,
     backgroundColor: cores.erro,
-    elevation: 6,
-    shadowColor: '#000000',
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    shadowOffset: {width: 0, height: 2},
   },
   botaoPressionado: {backgroundColor: '#991B1B'},
   botaoTexto: {color: '#FFFFFF', fontSize: 16, lineHeight: 24, fontWeight: '700'},

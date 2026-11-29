@@ -9,7 +9,7 @@ import {Coordenada} from './tipos';
  * - passou mais de 120 s sem leitura aceita = LACUNA: o ponto seguinte começa um novo trecho (a reprodução
  *   não liga os dois com uma linha e a viagem conta a lacuna; nunca se inventam pontos no meio);
  * - o que está na memória vai para o armazenamento a cada 20 pontos ou 30 s;
- * - no máximo 5000 pontos por viagem e 10 viagens por motorista (as mais antigas saem).
+ * - no máximo 5000 pontos por viagem e 30 viagens por motorista (as mais antigas saem).
  */
 export const POLITICA_REGISTRO = {
   distanciaMinimaM: 20,
@@ -18,7 +18,7 @@ export const POLITICA_REGISTRO = {
   descarregarACadaPontos: 20,
   descarregarACadaMs: 30_000,
   maximoDePontos: 5000,
-  maximoDeViagens: 10,
+  maximoDeViagens: 30,
 } as const;
 
 /** Um ponto gravado: lat, lon, instante da leitura (ms), precisão (m) e se começa depois de uma lacuna. */
@@ -40,7 +40,44 @@ export type ResumoDaViagem = {
   segmentos: number;
   /** A gravação parou por chegar ao limite de pontos. */
   cheia?: boolean;
+  /** Paradas encerradas (concluídas ou não realizadas) e total da rota, no último registro da viagem. */
+  paradasConcluidas?: number;
+  paradasTotal?: number;
+  /**
+   * Como a viagem terminou: `concluida` (a rota terminou, com todas as paradas encerradas) ou `interrompida`
+   * (rota pausada, conta trocada, app fechado no meio). Viagens gravadas antes deste campo não têm: veja `statusDaViagem`.
+   */
+  status?: StatusDaViagem;
 };
+
+export type StatusDaViagem = 'concluida' | 'interrompida';
+
+/** Viagens antigas (sem `status`): fechada = concluída; nunca fechada (app encerrado no meio) = interrompida. */
+export function statusDaViagem(resumo: Pick<ResumoDaViagem, 'status' | 'encerradaEm'>): StatusDaViagem {
+  return resumo.status ?? (resumo.encerradaEm === null ? 'interrompida' : 'concluida');
+}
+
+export const ROTULO_DO_STATUS: Record<StatusDaViagem, string> = {concluida: 'Concluída', interrompida: 'Interrompida'};
+
+/** "2 de 3 paradas concluídas"; nulo quando a viagem foi gravada sem esse dado. */
+export function descreverParadas(resumo: Pick<ResumoDaViagem, 'paradasConcluidas' | 'paradasTotal'>): string | null {
+  if (resumo.paradasConcluidas === undefined || resumo.paradasTotal === undefined) {
+    return null;
+  }
+  return `${resumo.paradasConcluidas} de ${resumo.paradasTotal} ${resumo.paradasTotal === 1 ? 'parada concluída' : 'paradas concluídas'}`;
+}
+
+/** Replay precisa de pelo menos 2 pontos. */
+export const trajetoCurtoDemais = (pontos: readonly unknown[]) => pontos.length < 2;
+
+/** Velocidade (km/h) estimada entre o ponto anterior e o atual; nula no primeiro ponto, em lacuna ou sem intervalo. */
+export function velocidadeEntrePontos(anterior: PontoRegistrado | null, atual: PontoRegistrado): number | null {
+  if (!anterior || atual.g === 1 || atual.t <= anterior.t) {
+    return null;
+  }
+  const metros = distanciaMetros({latitude: anterior.la, longitude: anterior.lo}, {latitude: atual.la, longitude: atual.lo});
+  return Math.round((metros / ((atual.t - anterior.t) / 1000)) * 3.6);
+}
 
 export function deveGravar(ultimo: PontoRegistrado | null, leitura: {latitude: number; longitude: number}): boolean {
   if (!ultimo) {
@@ -115,7 +152,10 @@ export function validarResumo(dados: unknown): dados is ResumoDaViagem {
     Number.isInteger(r.pontos) &&
     Number.isInteger(r.lacunas) &&
     typeof r.distanciaM === 'number' &&
-    Number.isInteger(r.segmentos)
+    Number.isInteger(r.segmentos) &&
+    (r.paradasConcluidas === undefined || Number.isInteger(r.paradasConcluidas)) &&
+    (r.paradasTotal === undefined || Number.isInteger(r.paradasTotal)) &&
+    (r.status === undefined || r.status === 'concluida' || r.status === 'interrompida')
   );
 }
 
@@ -136,11 +176,19 @@ export function validarPontos(dados: unknown): dados is PontoRegistrado[] {
   );
 }
 
-/** Passo da reprodução: espera (ms) até o próximo ponto, comprimindo o tempo real. */
+/** Velocidades do replay: tempo real, dobro e quádruplo. */
+export const VELOCIDADES_DO_REPLAY = [1, 2, 4] as const;
+
+/** Passo da reprodução: espera (ms) até o próximo ponto, comprimindo o tempo real (pausas longas não travam o replay). */
 export function atrasoDoPasso(atual: PontoRegistrado, proximo: PontoRegistrado, velocidade: number): number {
   if (proximo.g === 1) {
     return 500; // lacuna: salta, sem fingir deslocamento
   }
   // No mínimo 80 ms por passo: o mapa não precisa redesenhar mais de ~12 vezes por segundo.
-  return Math.min(800, Math.max(80, (proximo.t - atual.t) / velocidade));
+  return Math.min(1500 / velocidade, Math.max(80, (proximo.t - atual.t) / velocidade));
+}
+
+/** Todos os pontos cabem na área [oeste, sul, leste, norte] (ex.: a do pacote de mapa baixado)? */
+export function pontosDentroDosLimites(pontos: readonly PontoRegistrado[], [oeste, sul, leste, norte]: readonly number[]): boolean {
+  return pontos.length > 0 && pontos.every(p => p.lo >= oeste && p.lo <= leste && p.la >= sul && p.la <= norte);
 }

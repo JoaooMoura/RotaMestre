@@ -8,6 +8,15 @@ export type EstadoDoRegistro = 'inativo' | 'gravando' | 'cheio' | 'falhou';
 
 export type DadosDaViagem = {usuarioId: string; rotaId: string; rotaNome: string};
 
+/** Andamento da rota no instante pedido: o que o histórico guarda sobre como a viagem terminou. */
+export type AndamentoDaRota = {
+  /** Paradas encerradas (concluídas ou não realizadas). */
+  paradasConcluidas: number;
+  paradasTotal: number;
+  /** A rota terminou: todas as paradas encerradas ou status "Concluída". */
+  rotaConcluida: boolean;
+};
+
 type Parametros = {
   posicaoStore: Store<Posicao | null>;
   armazenamento: ArmazenamentoViagens;
@@ -15,6 +24,8 @@ type Parametros = {
   viagem: DadosDaViagem;
   aoEstado: (estado: EstadoDoRegistro) => void;
   novoId?: (agora: number) => string;
+  /** Andamento atual da rota; opcional (sem ele a viagem é gravada sem paradas e como interrompida ao parar). */
+  obterAndamento?: () => AndamentoDaRota | null;
 };
 
 /**
@@ -22,7 +33,7 @@ type Parametros = {
  * Cada viagem tem seu id e o que foi gravado nunca é misturado com outra. Lacunas (mais de 120 s sem
  * leitura aceita) viram um novo trecho: nada é preenchido. `parar()` descarrega o que falta e fecha a viagem.
  */
-export function iniciarRegistro({posicaoStore, armazenamento, relogio, viagem, aoEstado, novoId}: Parametros): {parar: () => Promise<void>} {
+export function iniciarRegistro({posicaoStore, armazenamento, relogio, viagem, aoEstado, novoId, obterAndamento}: Parametros): {parar: () => Promise<void>} {
   const {precisaoMaximaM, lacunaMs, descarregarACadaPontos, descarregarACadaMs, maximoDePontos, maximoDeViagens} = POLITICA_REGISTRO;
   const inicio = relogio.agora();
   const id = novoId ? novoId(inicio) : `V-${inicio}-${Math.random().toString(36).slice(2, 8)}`;
@@ -64,7 +75,12 @@ export function iniciarRegistro({posicaoStore, armazenamento, relogio, viagem, a
     ultimoDescarregoEm = relogio.agora();
     const lote = pendentes;
     pendentes = [];
-    const copia = {...resumo, segmentos: lote.length > 0 ? resumo.segmentos + 1 : resumo.segmentos};
+    const andamento = obterAndamento?.() ?? null;
+    const copia = {
+      ...resumo,
+      segmentos: lote.length > 0 ? resumo.segmentos + 1 : resumo.segmentos,
+      ...(andamento ? {paradasConcluidas: andamento.paradasConcluidas, paradasTotal: andamento.paradasTotal} : {}),
+    };
     const indiceDoBloco = resumo.segmentos;
     resumo = copia;
     return enfileirar(async () => {
@@ -80,7 +96,11 @@ export function iniciarRegistro({posicaoStore, armazenamento, relogio, viagem, a
     const existentes = await armazenamento.listar(viagem.usuarioId);
     for (const antiga of existentes) {
       if (antiga.encerradaEm === null && antiga.id !== id) {
-        await armazenamento.salvarResumo({...antiga, encerradaEm: antiga.ultimoPontoEm ?? antiga.iniciadaEm});
+        await armazenamento.salvarResumo({
+          ...antiga,
+          encerradaEm: antiga.ultimoPontoEm ?? antiga.iniciadaEm,
+          status: 'interrompida',
+        });
       }
     }
     const excedentes = existentes.filter(v => v.id !== id).slice(maximoDeViagens - 1);
@@ -143,7 +163,8 @@ export function iniciarRegistro({posicaoStore, armazenamento, relogio, viagem, a
       }
       encerrado = true;
       cancelar();
-      resumo = {...resumo, encerradaEm: relogio.agora()};
+      const andamento = obterAndamento?.() ?? null;
+      resumo = {...resumo, encerradaEm: relogio.agora(), status: andamento?.rotaConcluida ? 'concluida' : 'interrompida'};
       await descarregar();
       aoEstado('inativo');
     },

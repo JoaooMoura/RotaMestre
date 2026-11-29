@@ -1,8 +1,8 @@
 import React, {createContext, useCallback, useContext, useEffect, useMemo, useRef, useState} from 'react';
 import {ArmazenamentoViagens, armazenamentoViagensSeguro} from '../servicos/armazenamentoViagens';
-import {atrasoDoPasso, PontoRegistrado, ResumoDaViagem} from '../viagens';
+import {atrasoDoPasso, PontoRegistrado, ResumoDaViagem, trajetoCurtoDemais, VELOCIDADES_DO_REPLAY} from '../viagens';
 import {useStoreDaPosicao} from './LocalizacaoViewModel';
-import {DadosDaViagem, EstadoDoRegistro, iniciarRegistro} from './registroDeViagem';
+import {AndamentoDaRota, DadosDaViagem, EstadoDoRegistro, iniciarRegistro} from './registroDeViagem';
 
 // ---------------------------------------------------------------------------------------------
 // Gravação enquanto a rota está em andamento
@@ -13,17 +13,27 @@ const ContextoDoRegistro = createContext<EstadoDoRegistro>('inativo');
 type PropsDoRegistro = {
   /** Dados da viagem enquanto houver rota em andamento; `null` quando não se deve gravar. */
   viagem: DadosDaViagem | null;
+  /**
+   * Andamento da rota (paradas concluídas, rota terminada). Vale sempre o último recebido, inclusive no render em que
+   * a viagem acaba: é isso que diferencia uma viagem concluída de uma interrompida.
+   */
+  andamento?: AndamentoDaRota | null;
   armazenamento?: ArmazenamentoViagens;
   children: React.ReactNode;
 };
 
 /** Grava o trajeto percorrido (no aparelho); dentro do `LocalizacaoProvider`. Funciona sem internet. */
-export function RegistroDeViagemProvider({viagem, armazenamento = armazenamentoViagensSeguro, children}: PropsDoRegistro) {
+export function RegistroDeViagemProvider({viagem, andamento, armazenamento = armazenamentoViagensSeguro, children}: PropsDoRegistro) {
   const posicaoStore = useStoreDaPosicao();
   const [estado, setEstado] = useState<EstadoDoRegistro>('inativo');
   const usuarioId = viagem?.usuarioId ?? null;
   const rotaId = viagem?.rotaId ?? null;
   const rotaNome = viagem?.rotaNome ?? '';
+  // Último andamento conhecido: lido (não observado) quando o registro grava ou fecha a viagem.
+  const andamentoRef = useRef<AndamentoDaRota | null>(null);
+  if (andamento) {
+    andamentoRef.current = andamento;
+  }
 
   useEffect(() => {
     if (!usuarioId || !rotaId) {
@@ -36,6 +46,7 @@ export function RegistroDeViagemProvider({viagem, armazenamento = armazenamentoV
       relogio: {agora: Date.now},
       viagem: {usuarioId, rotaId, rotaNome},
       aoEstado: setEstado,
+      obterAndamento: () => andamentoRef.current,
     });
     return () => {
       registro.parar().catch(() => {});
@@ -119,7 +130,7 @@ export type EstadoDaReproducao =
   | {tipo: 'erro'; mensagem: string}
   | {tipo: 'pronto'; pontos: PontoRegistrado[]};
 
-export const VELOCIDADES_DA_REPRODUCAO = [1, 5, 20] as const;
+export const VELOCIDADES_DA_REPRODUCAO = VELOCIDADES_DO_REPLAY;
 
 export type ReproducaoViewModel = {
   estado: EstadoDaReproducao;
@@ -127,9 +138,13 @@ export type ReproducaoViewModel = {
   indice: number;
   tocando: boolean;
   velocidade: number;
+  /** Menos de 2 pontos: não há trajeto para reproduzir (a tela explica, sem erro). */
+  curto: boolean;
   alternar: () => void;
   reiniciar: () => void;
   definirVelocidade: (velocidade: number) => void;
+  /** Vai direto a um ponto (barra de tempo); pausa a reprodução. */
+  irPara: (indice: number) => void;
 };
 
 /** Reproduz os pontos na ordem do registro, com o tempo comprimido; lacunas são saltadas, nunca preenchidas. */
@@ -140,7 +155,7 @@ export function useReproducaoViewModel(
   const [estado, setEstado] = useState<EstadoDaReproducao>({tipo: 'carregando'});
   const [indice, setIndice] = useState(0);
   const [tocando, setTocando] = useState(false);
-  const [velocidade, setVelocidade] = useState<number>(VELOCIDADES_DA_REPRODUCAO[1]);
+  const [velocidade, setVelocidade] = useState<number>(VELOCIDADES_DA_REPRODUCAO[0]);
   const pontos = estado.tipo === 'pronto' ? estado.pontos : null;
 
   useEffect(() => {
@@ -153,7 +168,7 @@ export function useReproducaoViewModel(
         if (!ativo) {
           return;
         }
-        setEstado(lidos.length > 0 ? {tipo: 'pronto', pontos: lidos} : {tipo: 'erro', mensagem: 'Esta viagem não tem pontos gravados.'});
+        setEstado({tipo: 'pronto', pontos: lidos});
       },
       () => ativo && setEstado({tipo: 'erro', mensagem: 'Não foi possível ler os pontos desta viagem.'}),
     );
@@ -176,6 +191,9 @@ export function useReproducaoViewModel(
   }, [tocando, indice, pontos, velocidade]);
 
   const alternar = useCallback(() => {
+    if (!pontos || trajetoCurtoDemais(pontos)) {
+      return;
+    }
     setTocando(atual => {
       if (!atual && pontos && indice >= pontos.length - 1) {
         setIndice(0); // terminou: tocar de novo recomeça
@@ -189,8 +207,19 @@ export function useReproducaoViewModel(
     setTocando(false);
   }, []);
 
+  const total = pontos?.length ?? 0;
+  const irPara = useCallback(
+    (destino: number) => {
+      setTocando(false);
+      setIndice(Math.max(0, Math.min(Math.round(destino), Math.max(0, total - 1))));
+    },
+    [total],
+  );
+
+  const curto = pontos !== null && trajetoCurtoDemais(pontos);
+
   return useMemo(
-    () => ({estado, indice, tocando, velocidade, alternar, reiniciar, definirVelocidade: setVelocidade}),
-    [estado, indice, tocando, velocidade, alternar, reiniciar],
+    () => ({estado, indice, tocando, velocidade, curto, alternar, reiniciar, definirVelocidade: setVelocidade, irPara}),
+    [estado, indice, tocando, velocidade, curto, alternar, reiniciar, irPara],
   );
 }

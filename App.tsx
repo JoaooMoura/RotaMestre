@@ -46,6 +46,7 @@ function ConteudoApp() {
     rotaEmAndamento,
     compartilharPosicao,
     viagemParaGravar,
+    andamentoDaRota,
     atualizarEmSegundoPlano,
     recarregar,
     atualizarSilenciosa,
@@ -147,7 +148,7 @@ function ConteudoApp() {
   return (
     <LocalizacaoProvider ativo={rotaEmAndamento} dependencias={dependenciasLocalizacaoPadrao}>
       <CompartilhamentoProvider ativo={compartilharPosicao} aoRotaMudar={() => atualizarSilenciosa({aceitarSemRota: true})}>
-        <RegistroDeViagemProvider viagem={viagemParaGravar}>
+        <RegistroDeViagemProvider viagem={viagemParaGravar} andamento={andamentoDaRota}>
           <NavegacaoProvider voz={servicoVozNativo} tela={servicoTelaNativo} alerta={servicoAlertaNativo}>
             <OfflineProvider valor={offline}>
               <AtualizacaoProvider ativo={atualizarEmSegundoPlano} dependencias={dependenciasDeAtualizacao}>

@@ -564,7 +564,7 @@ export function PerfilUsuario({usuario, onSair, onAbrirViagens, onAbrirContatos}
 
       {onAbrirViagens ? (
         <View style={estilos.perfilBotao}>
-          <BotaoContornado titulo="Minhas viagens" icone="history" onPress={onAbrirViagens} />
+          <BotaoContornado titulo="Histórico" icone="history" onPress={onAbrirViagens} />
         </View>
       ) : null}
       {onAbrirContatos ? (
