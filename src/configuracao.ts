@@ -1,5 +1,5 @@
 const URL_DESENVOLVIMENTO = 'http://127.0.0.1:3000/api';
-const URL_PRODUCAO = '';
+const URL_PRODUCAO = 'https://rotamestre-api.onrender.com/api';
 
 export function resolverUrlApi(desenvolvimento: boolean, urlProducao: string = URL_PRODUCAO) {
   if (desenvolvimento) {
