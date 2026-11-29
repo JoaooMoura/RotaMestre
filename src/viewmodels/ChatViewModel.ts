@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {AppState} from 'react-native';
+import {anunciar} from '../acessibilidade';
 import {POLITICA_CHAT, validarTextoDaMensagem} from '../chat';
 import * as api from '../servicos/api';
 import {ConversaAberta, ListaDeConversas, MensagemDoChat} from '../tipos';
@@ -159,6 +160,7 @@ export function useChatViewModel({
       setErroDeEnvio(null);
       try {
         const criada = await servico.enviar(mensagem, motoristaId);
+        anunciar(mensagem.tipo === 'localizacao' ? 'Localização enviada' : 'Mensagem enviada');
         if (vivo.current) {
           setEstado(atual =>
             atual.tipo === 'pronto'
@@ -169,7 +171,9 @@ export function useChatViewModel({
         return true;
       } catch (falha) {
         if (vivo.current && !sessaoExpirou(falha)) {
-          setErroDeEnvio(mensagemDaFalha(falha, 'Não foi possível enviar a mensagem.'));
+          const erro = mensagemDaFalha(falha, 'Não foi possível enviar a mensagem.');
+          setErroDeEnvio(erro);
+          anunciar(erro);
         }
         return false;
       } finally {

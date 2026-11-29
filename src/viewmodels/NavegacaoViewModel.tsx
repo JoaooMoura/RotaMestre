@@ -85,6 +85,11 @@ export function NavegacaoProvider({
   return <NavegacaoContexto.Provider value={valor}>{children}</NavegacaoContexto.Provider>;
 }
 
+/** Serviço de voz do app (o mesmo da navegação), para telas que também falam. */
+export function useServicoDeVoz(): ServicoVoz {
+  return useContext(NavegacaoContexto).voz;
+}
+
 export function useNavegacaoViewModel(
   trajetoOriginal: Trajeto,
   dependencias?: DependenciasNavegacao,

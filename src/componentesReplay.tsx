@@ -1,6 +1,7 @@
 import React, {useMemo, useState} from 'react';
-import {AccessibilityActionEvent, GestureResponderEvent, LayoutChangeEvent, Text, View} from 'react-native';
-import {MaterialDesignIcons} from '@react-native-vector-icons/material-design-icons';
+import {AccessibilityActionEvent, GestureResponderEvent, LayoutChangeEvent, View} from 'react-native';
+import {Text} from './texto';
+import {MaterialDesignIcons} from './icone';
 import {estilosReplay as e} from './estilosReplay';
 import {PontoRegistrado} from './viagens';
 

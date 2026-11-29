@@ -1,13 +1,7 @@
 import React, {useEffect, useState} from 'react';
-import {
-  Alert,
-  Pressable,
-  ScrollView,
-  StatusBar,
-  Text,
-  View,
-} from 'react-native';
-import {MaterialDesignIcons} from '@react-native-vector-icons/material-design-icons';
+import {Alert, Pressable, ScrollView, StatusBar, View} from 'react-native';
+import {Text} from '../texto';
+import {MaterialDesignIcons} from '../icone';
 import {Masks} from 'react-native-mask-input';
 import {
   BotaoContornado,

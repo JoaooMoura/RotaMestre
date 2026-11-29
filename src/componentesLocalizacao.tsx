@@ -1,6 +1,7 @@
 import React, {useEffect, useReducer, useState} from 'react';
-import {Keyboard, Pressable, Text, TextInput, TextInputProps, View} from 'react-native';
-import {MaterialDesignIcons} from '@react-native-vector-icons/material-design-icons';
+import {Keyboard, Pressable, TextInput, TextInputProps, View} from 'react-native';
+import {Text, useEstiloDeCampo} from './texto';
+import {MaterialDesignIcons} from './icone';
 import {cores, estilos} from './estilos';
 import {descreverIdade, idadeMs, Posicao} from './localizacao';
 import {useCompartilhamento} from './viewmodels/CompartilhamentoViewModel';
@@ -294,6 +295,7 @@ export function AvisoDeRestricao({restrito}: {restrito: boolean}) {
  * o que já estava digitado é mantido. Ao entrar em movimento, o teclado é fechado.
  */
 export function CampoDeTexto({restrito, style, ...resto}: TextInputProps & {restrito: boolean}) {
+  const estiloEscalado = useEstiloDeCampo([style, restrito && estilos.campoRestrito]);
   useEffect(() => {
     if (restrito) {
       Keyboard.dismiss();
@@ -303,7 +305,7 @@ export function CampoDeTexto({restrito, style, ...resto}: TextInputProps & {rest
     <TextInput
       {...resto}
       editable={!restrito && resto.editable !== false}
-      style={[style, restrito && estilos.campoRestrito]}
+      style={estiloEscalado}
       accessibilityState={{disabled: restrito}}
       accessibilityHint={restrito ? 'Indisponível com o veículo em movimento' : resto.accessibilityHint}
     />

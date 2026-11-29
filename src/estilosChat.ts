@@ -32,6 +32,8 @@ export const estilosChat = StyleSheet.create({
   metaRecebida: {color: cores.textoApoio},
   localizacaoLinha: {flexDirection: 'row', alignItems: 'center', gap: 8},
   localizacaoAbrir: {fontSize: 14, lineHeight: 20, fontWeight: '600'},
+  // Link dentro do balão: alvo de 48 dp (a altura do texto, 20, não bastava).
+  abrirAlvo: {minHeight: 48, justifyContent: 'center'},
   abrirPropria: {color: '#FFFFFF'},
   abrirRecebida: {color: cores.primaria},
   estica: {alignSelf: 'stretch'},
@@ -83,6 +85,8 @@ export const estilosChat = StyleSheet.create({
   contadorExcedido: {color: cores.erro, fontWeight: '600'},
   localizacaoBotao: {
     minHeight: 48,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -92,7 +96,7 @@ export const estilosChat = StyleSheet.create({
     borderColor: cores.primaria,
   },
   localizacaoBotaoDesabilitado: {borderColor: cores.borda},
-  localizacaoBotaoTexto: {fontSize: 16, lineHeight: 24, fontWeight: '600', color: cores.primaria},
+  localizacaoBotaoTexto: {flexShrink: 1, textAlign: 'center', fontSize: 16, lineHeight: 24, fontWeight: '600', color: cores.primaria},
   localizacaoBotaoTextoDesabilitado: {color: cores.textoApoio},
   // Botão "Conversar" na lista de motoristas do gestor.
   conversarBotao: {

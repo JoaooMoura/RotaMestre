@@ -1,6 +1,7 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {Alert, AppState, Pressable, StatusBar, Text, View} from 'react-native';
-import {MaterialDesignIcons} from '@react-native-vector-icons/material-design-icons';
+import {Alert, AppState, Pressable, StatusBar, View} from 'react-native';
+import {Text} from '../texto';
+import {MaterialDesignIcons} from '../icone';
 import {TransicaoEntrada} from '../animacoes';
 import {
   AvatarPequeno,

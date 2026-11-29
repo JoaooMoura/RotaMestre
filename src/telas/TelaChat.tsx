@@ -1,6 +1,7 @@
 import React, {useContext, useEffect, useRef, useState} from 'react';
-import {ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View} from 'react-native';
-import {MaterialDesignIcons} from '@react-native-vector-icons/material-design-icons';
+import {ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, View} from 'react-native';
+import {Text} from '../texto';
+import {MaterialDesignIcons} from '../icone';
 import {SafeAreaInsetsContext} from 'react-native-safe-area-context';
 import {descreverCoordenadas, formatarHoraDaMensagem, linkDoMapa, POLITICA_CHAT} from '../chat';
 import {BotaoPrincipal, Cabecalho} from '../componentes';
@@ -62,7 +63,7 @@ function Balao({mensagem, propria, agora, aoAbrirMapa}: {mensagem: MensagemDoCha
                 ) : null}
               </View>
             </View>
-            <Pressable accessibilityRole="button" accessibilityLabel="Abrir no mapa" onPress={aoAbrirMapa} hitSlop={8}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Abrir no mapa" onPress={aoAbrirMapa} style={e.abrirAlvo}>
               <Text style={[e.localizacaoAbrir, propria && !panico ? e.abrirPropria : e.abrirRecebida, panico && e.abrirPanico]}>Abrir no mapa</Text>
             </Pressable>
           </>

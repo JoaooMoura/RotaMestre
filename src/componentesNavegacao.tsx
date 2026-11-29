@@ -1,6 +1,7 @@
 import React, {useEffect, useMemo, useState} from 'react';
-import {Pressable, ScrollView, Text, View} from 'react-native';
-import {MaterialDesignIcons} from '@react-native-vector-icons/material-design-icons';
+import {Pressable, ScrollView, View} from 'react-native';
+import {Text} from './texto';
+import {MaterialDesignIcons} from './icone';
 import {alertaDeAproximacao, InfoDeVelocidade} from './alertas';
 import {cores, estilos} from './estilos';
 import {formatarDistancia, formatarDuracao} from './mapa';

@@ -1,6 +1,7 @@
 import React, {useContext, useState} from 'react';
-import {ActivityIndicator, Pressable, ScrollView, Text, View} from 'react-native';
-import {MaterialDesignIcons} from '@react-native-vector-icons/material-design-icons';
+import {ActivityIndicator, Pressable, ScrollView, View} from 'react-native';
+import {Text} from './texto';
+import {MaterialDesignIcons} from './icone';
 import {SafeAreaInsetsContext} from 'react-native-safe-area-context';
 import {descreverContato, formatarTelefone, linkDeLigacao, NUMEROS_DE_EMERGENCIA, POLITICA_PANICO} from './panico';
 import {formatarHoraDaMensagem} from './chat';
@@ -15,6 +16,8 @@ type BotaoDePanicoProps = {
   pendentes: number;
   /** Folga embaixo (barra de gestos) quando a tela não tem a navegação inferior. */
   margemInferior?: number;
+  /** Modo condução: botão de 72 dp e texto de 24 sp. */
+  grande?: boolean;
 };
 
 /**
@@ -22,7 +25,7 @@ type BotaoDePanicoProps = {
  * entre o conteúdo e a navegação (não flutua por cima), então nunca cobre um botão de ação. O toque só inicia uma
  * contagem de 5 s com "Cancelar", para não disparar sem querer. Não é bloqueado por movimento: é emergência.
  */
-export function BotaoDePanico({onPress, pendentes, margemInferior = 0}: BotaoDePanicoProps) {
+export function BotaoDePanico({onPress, pendentes, margemInferior = 0, grande = false}: BotaoDePanicoProps) {
   return (
     <View style={[e.faixaDoBotao, {paddingBottom: 8 + margemInferior}]}>
       <Pressable
@@ -30,10 +33,10 @@ export function BotaoDePanico({onPress, pendentes, margemInferior = 0}: BotaoDeP
         accessibilityLabel={pendentes > 0 ? 'Botão de pânico. Há um alerta guardado aguardando conexão' : 'Botão de pânico'}
         accessibilityHint={`Inicia uma contagem de ${POLITICA_PANICO.contagemS} segundos e avisa o gestor com a sua localização`}
         onPress={onPress}
-        style={({pressed}) => [e.botao, pressed && e.botaoPressionado]}>
-        <MaterialDesignIcons name="alert-octagon" size={28} color="#FFFFFF" />
+        style={({pressed}) => [e.botao, grande && e.botaoGrande, pressed && e.botaoPressionado]}>
+        <MaterialDesignIcons name="alert-octagon" size={grande ? 36 : 28} color="#FFFFFF" />
         <View>
-          <Text style={e.botaoTexto}>Pânico</Text>
+          <Text style={[e.botaoTexto, grande && e.botaoTextoGrande]}>Pânico</Text>
           {pendentes > 0 ? <Text style={e.botaoApoio}>Alerta guardado</Text> : null}
         </View>
       </Pressable>

@@ -144,7 +144,7 @@ export const estilos = StyleSheet.create({
     fontWeight: '800',
   },
   botaoPerigo: {borderColor: cores.perigo},
-  botaoPerigoTexto: {color: cores.perigo},
+  botaoPerigoTexto: {color: cores.erro},
   botaoDesabilitado: {opacity: 0.45},
   campoErro: {flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginTop: 6},
   campoErroTexto: {flex: 1, color: cores.erro, fontSize: 14, lineHeight: 20, fontWeight: '500'},
@@ -189,7 +189,7 @@ export const estilos = StyleSheet.create({
     paddingBottom: 8,
     paddingTop: 8,
   },
-  aba: {flex: 1, alignItems: 'center', paddingVertical: 7},
+  aba: {flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 48, paddingVertical: 7},
   abaTexto: {color: cores.textoApoio, fontSize: 12, fontWeight: '700'},
   abaTextoAtiva: {color: cores.primaria},
   progressoFundo: {
@@ -201,6 +201,8 @@ export const estilos = StyleSheet.create({
   },
   progresso: {height: 9, borderRadius: 5, backgroundColor: cores.primaria},
   opcao: {
+    minHeight: 48,
+    justifyContent: 'center',
     borderWidth: 1,
     borderColor: cores.borda,
     borderRadius: 14,
@@ -222,7 +224,7 @@ export const estilos = StyleSheet.create({
   marca: {color: cores.texto, fontSize: 34, fontWeight: '900'},
   marcaAzul: {color: cores.primaria},
   erroFormulario: {
-    color: cores.perigo,
+    color: cores.erro,
     fontSize: 14,
     fontWeight: '700',
     marginTop: 10,
@@ -486,7 +488,7 @@ export const estilos = StyleSheet.create({
     borderTopColor: cores.borda,
     paddingTop: 12,
   },
-  navegacaoItem: {flex: 1, minHeight: 52, alignItems: 'center', gap: 4},
+  navegacaoItem: {flex: 1, minHeight: 52, alignItems: 'center', gap: 4, paddingHorizontal: 2},
   navegacaoItemPressionado: {opacity: 0.6},
   navegacaoIndicador: {
     width: 64,
@@ -515,6 +517,8 @@ export const estilos = StyleSheet.create({
     fontSize: 12,
     lineHeight: 16,
     fontWeight: '500',
+    textAlign: 'center',
+    alignSelf: 'stretch',
   },
   navegacaoRotuloAtivo: {color: cores.textoForte, fontWeight: '600'},
 
@@ -557,8 +561,14 @@ export const estilos = StyleSheet.create({
     marginTop: 2,
   },
   paradaJanela: {flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 12},
+  // Título + selo de status: com texto grande o selo desce para a linha de baixo em vez de espremer o título.
+  cartaoCabecalho: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', rowGap: 8},
   cartaoTitulo: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: '60%',
+    // Largura mínima: abaixo disso o selo de status desce em vez de espremer o título até quebrar palavras.
+    minWidth: 160,
     color: cores.textoForte,
     fontSize: 20,
     lineHeight: 28,
@@ -575,8 +585,9 @@ export const estilos = StyleSheet.create({
   linhaIcone: {flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4},
   progressoLinha: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'baseline',
-    gap: 8,
+    columnGap: 8,
     marginTop: 16,
   },
   progressoPercentual: {
@@ -587,12 +598,13 @@ export const estilos = StyleSheet.create({
   },
   metricasLinha: {
     flexDirection: 'row',
+    flexWrap: 'nowrap',
     borderTopWidth: 1,
     borderTopColor: cores.borda,
     marginTop: 16,
     paddingTop: 12,
   },
-  metricaItem: {flex: 1},
+  metricaItem: {flex: 1, minWidth: 0},
   metricaDivisor: {width: 1, backgroundColor: cores.borda, marginHorizontal: 12},
   metricaValor: {
     color: cores.textoForte,
@@ -647,7 +659,7 @@ export const estilos = StyleSheet.create({
     gap: 6,
     marginTop: 24,
   },
-  perfilRodapeTexto: {color: cores.textoApoio, fontSize: 14, lineHeight: 20},
+  perfilRodapeTexto: {flex: 1, color: cores.textoApoio, fontSize: 14, lineHeight: 20},
 
   linhaLista: {
     flexDirection: 'row',
@@ -878,6 +890,26 @@ export const estilos = StyleSheet.create({
   frotaBotao: {marginBottom: 8},
   frotaAviso: {margin: 12, marginBottom: 0},
   frotaMapa: {height: 300, borderBottomWidth: 1, borderBottomColor: cores.borda},
+  chave: {width: 52, height: 32, borderRadius: 16, justifyContent: 'center', paddingHorizontal: 4, backgroundColor: cores.contorno},
+  chaveLigada: {backgroundColor: cores.primaria},
+  chavePolegar: {width: 24, height: 24, borderRadius: 12, backgroundColor: '#FFFFFF'},
+  chavePolegarLigada: {alignSelf: 'flex-end'},
+  acessibilidadeSecao: {gap: 12, marginTop: 8, marginBottom: 16},
+  acessibilidadeLinha: {minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8},
+  acessibilidadeOpcoes: {flexDirection: 'row', flexWrap: 'wrap', gap: 8},
+  acessibilidadeOpcao: {
+    minHeight: 48,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: cores.contorno,
+    backgroundColor: cores.card,
+  },
+  acessibilidadeOpcaoAtiva: {backgroundColor: cores.primariaClara, borderColor: cores.primaria},
+  acessibilidadeOpcaoTexto: {fontSize: 14, lineHeight: 20, fontWeight: '600', color: cores.textoForte},
   frotaMarcadorPanico: {
     width: 48,
     height: 48,

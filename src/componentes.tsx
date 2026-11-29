@@ -1,15 +1,8 @@
 import React, {useContext, useState} from 'react';
-import {
-  Animated,
-  Pressable,
-  ScrollView,
-  StatusBar,
-  Text,
-  TextInput,
-  TextInputProps,
-  View,
-} from 'react-native';
-import {MaterialDesignIcons} from '@react-native-vector-icons/material-design-icons';
+import {Animated, Pressable, ScrollView, StatusBar, TextInput, TextInputProps, View} from 'react-native';
+import {SecaoDeAcessibilidade} from './componentesAcessibilidade';
+import {Text, useEstiloDeCampo} from './texto';
+import {MaterialDesignIcons} from './icone';
 import MaskInput, {Mask} from 'react-native-mask-input';
 import {SafeAreaInsetsContext} from 'react-native-safe-area-context';
 import {useEscalaAoPressionar} from './animacoes';
@@ -91,7 +84,7 @@ export function Badge({status}: {status: StatusRota | StatusParada}) {
     Pausada: [cores.roxoFundo, cores.roxo],
     Concluída: [cores.sucessoFundo, cores.sucesso],
     Pendente: ['#F1F5F9', '#475569'],
-    'Não realizada': [cores.perigoFundo, cores.perigo],
+    'Não realizada': [cores.perigoFundo, cores.erro],
   } as const;
   const [backgroundColor, color] = mapa[status];
 
@@ -136,7 +129,13 @@ export function CardParada({parada, indice, onPress, aguardandoEnvio}: CardParad
     </View>
   );
 
-  return onPress ? <Pressable onPress={onPress}>{conteudo}</Pressable> : conteudo;
+  return onPress ? (
+    <Pressable accessibilityRole="button" accessibilityLabel={`Parada ${indice + 1}: ${parada.tipo}, ${parada.destinatario}, ${parada.endereco}, janela ${parada.janela}, ${parada.status}${aguardandoEnvio ? ', assinatura aguardando envio' : ''}`} onPress={onPress}>
+      {conteudo}
+    </Pressable>
+  ) : (
+    conteudo
+  );
 }
 
 type AbasProps = {
@@ -149,7 +148,13 @@ export function Abas({itens, ativa, onPress}: AbasProps) {
   return (
     <View style={estilos.abas}>
       {itens.map(item => (
-        <Pressable key={item} style={estilos.aba} onPress={() => onPress(item)}>
+        <Pressable
+          key={item}
+          accessibilityRole="tab"
+          accessibilityLabel={item}
+          accessibilityState={{selected: ativa === item}}
+          style={estilos.aba}
+          onPress={() => onPress(item)}>
           <Text
             style={[
               estilos.abaTexto,
@@ -162,6 +167,12 @@ export function Abas({itens, ativa, onPress}: AbasProps) {
     </View>
   );
 }
+
+/**
+ * Rótulos curtos que dividem uma linha em colunas (navegação inferior, métricas da rota) crescem menos que o texto
+ * corrido: com o fontScale máximo de 1,6 uma palavra como "Notificações" não cabe em 1/5 da largura.
+ */
+export const LIMITE_DOS_ROTULOS_CURTOS = 1.15;
 
 export type NomeIcone = React.ComponentProps<typeof MaterialDesignIcons>['name'];
 
@@ -318,7 +329,10 @@ export function NavegacaoInferior({itens, ativa, onPress}: NavegacaoInferiorProp
                 estilos.navegacaoRotulo,
                 selecionada && estilos.navegacaoRotuloAtivo,
               ]}
-              numberOfLines={1}>
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.8}
+              maxFontSizeMultiplier={LIMITE_DOS_ROTULOS_CURTOS}>
               {item.nome}
             </Text>
           </Pressable>
@@ -340,9 +354,10 @@ type CampoProps = TextInputProps & {
 
 export function Campo({rotulo, icone, mascara, acao, estiloTexto, erro, onFocus, onBlur, ...props}: CampoProps) {
   const [focado, setFocado] = useState(false);
+  const estiloDoCampo = useEstiloDeCampo([estilos.loginCampoTexto, !acao && estilos.loginCampoTextoSemAcao, estiloTexto]);
   const propsEntrada: TextInputProps = {
     ...props,
-    style: [estilos.loginCampoTexto, !acao && estilos.loginCampoTextoSemAcao, estiloTexto],
+    style: estiloDoCampo,
     placeholderTextColor: cores.contorno,
     accessibilityLabel: rotulo,
     onFocus: evento => {
@@ -467,7 +482,7 @@ export function CartaoRota({rota, onPress, responsavel}: CartaoRotaProps) {
       accessibilityLabel={`Rota ${rota.nome}`}
       onPress={onPress}
       style={({pressed}) => [estilos.cartao, pressed && estilos.cartaoPressionado]}>
-      <View style={estilos.linhaEntre}>
+      <View style={estilos.cartaoCabecalho}>
         <Text style={estilos.cartaoTitulo}>{rota.nome}</Text>
         <Badge status={rota.status} />
       </View>
@@ -495,17 +510,38 @@ export function CartaoRota({rota, onPress, responsavel}: CartaoRotaProps) {
       <View style={estilos.metricasLinha}>
         <View style={estilos.metricaItem}>
           <Text style={estilos.metricaValor}>{rota.paradas.length}</Text>
-          <Text style={estilos.metricaRotulo}>Paradas</Text>
+          <Text
+            style={estilos.metricaRotulo}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.75}
+            maxFontSizeMultiplier={LIMITE_DOS_ROTULOS_CURTOS}>
+            Paradas
+          </Text>
         </View>
         <View style={estilos.metricaDivisor} />
         <View style={estilos.metricaItem}>
           <Text style={estilos.metricaValor}>{concluidas}</Text>
-          <Text style={estilos.metricaRotulo}>Concluídas</Text>
+          <Text
+            style={estilos.metricaRotulo}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.75}
+            maxFontSizeMultiplier={LIMITE_DOS_ROTULOS_CURTOS}>
+            Concluídas
+          </Text>
         </View>
         <View style={estilos.metricaDivisor} />
         <View style={estilos.metricaItem}>
           <Text style={estilos.metricaValor}>{rota.paradas.length - concluidas}</Text>
-          <Text style={estilos.metricaRotulo}>Restantes</Text>
+          <Text
+            style={estilos.metricaRotulo}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.75}
+            maxFontSizeMultiplier={LIMITE_DOS_ROTULOS_CURTOS}>
+            Restantes
+          </Text>
         </View>
       </View>
     </Pressable>
@@ -524,9 +560,11 @@ type PerfilUsuarioProps = {
   onAbrirViagens?: () => void;
   /** Motorista: abre os contatos de emergência (US08.04). */
   onAbrirContatos?: () => void;
+  /** Motorista: mostra o interruptor "Modo condução" (US11.01). */
+  comModoConducao?: boolean;
 };
 
-export function PerfilUsuario({usuario, onSair, onAbrirViagens, onAbrirContatos}: PerfilUsuarioProps) {
+export function PerfilUsuario({usuario, onSair, onAbrirViagens, onAbrirContatos, comModoConducao = false}: PerfilUsuarioProps) {
   return (
     <LayoutFaixa
       faixa={
@@ -561,6 +599,8 @@ export function PerfilUsuario({usuario, onSair, onAbrirViagens, onAbrirContatos}
           <Text style={estilos.perfilValor}>{NOME_PAPEL[usuario.papel]}</Text>
         </View>
       </View>
+
+      <SecaoDeAcessibilidade comModoConducao={comModoConducao} />
 
       {onAbrirViagens ? (
         <View style={estilos.perfilBotao}>

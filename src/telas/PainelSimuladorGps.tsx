@@ -1,5 +1,6 @@
 import React, {useState} from 'react';
-import {Pressable, Text, View} from 'react-native';
+import {Pressable, View} from 'react-native';
+import {Text} from '../texto';
 import {estilos} from '../estilos';
 import {PontoGeografico} from '../geo';
 import {CenarioSimulado} from '../servicos/servicoLocalizacaoSimulado';

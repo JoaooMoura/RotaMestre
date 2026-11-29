@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {AppState} from 'react-native';
+import {anunciar} from '../acessibilidade';
 import {gerarIdDeEnvio} from '../offline';
 import {AlertaPendente, esperaDoReenvioMs, POLITICA_PANICO} from '../panico';
 import * as api from '../servicos/api';
@@ -127,12 +128,14 @@ export function usePanicoViewModel({
           await guardarFila();
           if (vivo.current) {
             setEstado({tipo: 'enviado', em: agora()});
+            anunciar('Alerta de pânico enviado ao gestor');
           }
         } catch (falha) {
           if (ehRecusa(falha)) {
             fila.current = fila.current.filter(a => a.idEnvio !== alvo.idEnvio);
             await guardarFila();
             if (vivo.current) {
+              anunciar('Não foi possível enviar o alerta de pânico. Ligue para um contato ou para o 190.');
               setEstado({
                 tipo: 'falhou',
                 mensagem: falha instanceof Error ? falha.message : 'O servidor recusou o alerta.',
@@ -147,6 +150,10 @@ export function usePanicoViewModel({
           await guardarFila();
           if (!vivo.current) {
             return;
+          }
+          // Anuncia só na primeira falha: os reenvios seguintes (a cada 5 s a 1 min) não repetem o aviso.
+          if (estadoRef.current.tipo !== 'guardado') {
+            anunciar('Alerta de pânico guardado. Será enviado quando a conexão voltar.');
           }
           setEstado({tipo: 'guardado', motivo: motivoDaFalha(falha)});
           if (temporizadorDeReenvio.current) {
@@ -200,6 +207,7 @@ export function usePanicoViewModel({
     }
     let restante: number = POLITICA_PANICO.contagemS;
     setEstado({tipo: 'contagem', restante});
+    anunciar(`Alerta de pânico em ${restante} segundos. Para cancelar, toque em Cancelar.`);
     pararContagem();
     temporizadorDaContagem.current = setInterval(() => {
       restante -= 1;

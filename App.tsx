@@ -1,7 +1,8 @@
 import React from 'react';
-import {ActivityIndicator, Alert, Text, View} from 'react-native';
+import {ActivityIndicator, Alert, View} from 'react-native';
+import {Text} from './src/texto';
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
-import {MaterialDesignIcons} from '@react-native-vector-icons/material-design-icons';
+import {MaterialDesignIcons} from './src/icone';
 import {Botao, BotaoContornado, BotaoPrincipal, LayoutFaixa} from './src/componentes';
 import {cores, estilos} from './src/estilos';
 import {primeiroNome} from './src/nomes';
@@ -21,6 +22,7 @@ import {RegistroDeViagemProvider} from './src/viewmodels/ViagensViewModel';
 import {AtualizacaoProvider, dependenciasDaAtualizacaoPadrao} from './src/viewmodels/AtualizacaoViewModel';
 import {agendadorNativo} from './src/servicos/agendadorDeAtualizacao';
 import {NavegacaoProvider} from './src/viewmodels/NavegacaoViewModel';
+import {PreferenciasProvider} from './src/viewmodels/PreferenciasViewModel';
 import {SessaoProvider, useSessao} from './src/viewmodels/SessaoViewModel';
 
 const dependenciasDeAtualizacao = {...dependenciasDaAtualizacaoPadrao, agendador: agendadorNativo};
@@ -166,9 +168,11 @@ function App() {
   return (
     <SafeAreaProvider>
       <SafeAreaView style={estilos.areaSegura} edges={['top']}>
-        <SessaoProvider>
-          <ConteudoApp />
-        </SessaoProvider>
+        <PreferenciasProvider>
+          <SessaoProvider>
+            <ConteudoApp />
+          </SessaoProvider>
+        </PreferenciasProvider>
       </SafeAreaView>
     </SafeAreaProvider>
   );

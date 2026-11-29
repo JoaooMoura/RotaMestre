@@ -1,15 +1,7 @@
 import React, {useState} from 'react';
-import {
-  Alert,
-  AppState,
-  Image,
-  Pressable,
-  ScrollView,
-  StatusBar,
-  Text,
-  View,
-} from 'react-native';
-import {MaterialDesignIcons} from '@react-native-vector-icons/material-design-icons';
+import {Alert, AppState, Image, Pressable, ScrollView, StatusBar, View} from 'react-native';
+import {Text} from '../texto';
+import {MaterialDesignIcons} from '../icone';
 import {SafeAreaInsetsContext} from 'react-native-safe-area-context';
 import {TransicaoEntrada} from '../animacoes';
 import {
@@ -47,9 +39,12 @@ import {
 } from '../viewmodels/LocalizacaoViewModel';
 import {TelaChat} from './TelaChat';
 import {abrirNoSistema} from '../panico';
+import {Anuncio} from '../acessibilidade';
+import {TelaConducaoConectada} from './TelaConducao';
 import {TelaContatosEmergencia} from './TelaContatosEmergencia';
 import {BotaoDePanico, PainelDoPanico} from '../componentesPanico';
 import {DependenciasContatos, useContatosViewModel} from '../viewmodels/ContatosViewModel';
+import {useModoConducao} from '../viewmodels/ConducaoViewModel';
 import {DependenciasPanico, usePanicoViewModel} from '../viewmodels/PanicoViewModel';
 import {MENSAGEM_ENTRAR_PARA_COLETAR} from '../offline';
 import {useOffline} from '../viewmodels/OfflineViewModel';
@@ -191,6 +186,8 @@ export function TelaMotorista({
   });
   const margemInferior = React.useContext(SafeAreaInsetsContext)?.bottom ?? 0;
   const botaoDePanicoVisivel = (rota.status === 'Em andamento' || rota.status === 'Pausada') && !panico.painelAberto;
+  // Modo condução (US11.01): em movimento (8 km/h ou mais) ou ligado no Perfil; volta sozinho ao parar.
+  const modoConducao = useModoConducao(rota.status === 'Em andamento');
 
   // Atualização automática: a cada 30 s e ao voltar ao primeiro plano, só nas telas de acompanhamento.
   const atualizarRef = React.useRef(onAtualizar);
@@ -376,6 +373,9 @@ export function TelaMotorista({
               {(['Coleta', 'Entrega'] as TipoParada[]).map(item => (
                 <Pressable
                   key={item}
+                  accessibilityRole="radio"
+                  accessibilityLabel={`Tipo: ${item}`}
+                  accessibilityState={{selected: tipo === item, checked: tipo === item}}
                   style={[
                     estilos.opcao,
                     estilos.flex,
@@ -549,6 +549,9 @@ export function TelaMotorista({
             {(['Em andamento', 'Concluída', 'Não realizada'] as StatusParada[]).map(item => (
               <Pressable
                 key={item}
+                accessibilityRole="radio"
+                accessibilityLabel={`Status: ${item === 'Concluída' ? 'Entregue' : item}`}
+                accessibilityState={{selected: statusEscolhido === item, checked: statusEscolhido === item}}
                 style={[estilos.opcao, statusEscolhido === item && estilos.opcaoAtiva]}
                 onPress={() => setStatusEscolhido(item)}>
                 <Text style={estilos.opcaoTexto}>{item === 'Concluída' ? 'Entregue' : item}</Text>
@@ -639,7 +642,11 @@ export function TelaMotorista({
         <ScrollView style={estilos.tela}>
           <Cabecalho titulo="Foto do comprovante" onVoltar={() => setFluxo('assinatura')} />
           <View style={estilos.conteudo}>
-            <Pressable style={estilos.foto} onPress={() => anexarFoto('camera')}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={foto ? 'Trocar a foto do comprovante' : 'Fotografar o comprovante'}
+              style={estilos.foto}
+              onPress={() => anexarFoto('camera')}>
               {foto ? (
                 <Image source={{uri: foto}} style={estilos.fotoPreview} />
               ) : (
@@ -669,10 +676,13 @@ export function TelaMotorista({
     if (fluxo === 'concluida') {
       return (
         <View style={estilos.centro}>
-          <View style={estilos.sucessoIcone}>
+          <Anuncio
+            texto={offline.semConexao ? 'Assinatura guardada neste aparelho. Será enviada quando a conexão voltar.' : 'Entrega registrada.'}
+          />
+          <View style={estilos.sucessoIcone} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <Text style={estilos.sucessoIconeTexto}>✓</Text>
           </View>
-          <Text style={[estilos.titulo, estilos.textoCentral]}>
+          <Text style={[estilos.titulo, estilos.textoCentral]} accessibilityRole="header">
             {offline.semConexao ? 'Assinatura guardada' : 'Entrega registrada'}
           </Text>
           <Text style={[estilos.subtitulo, estilos.textoCentral]}>
@@ -763,7 +773,12 @@ export function TelaMotorista({
           <Text style={estilos.subtitulo}>Atualizações da sua programação.</Text>
           <Text style={estilos.tituloSecao}>Recentes</Text>
           {notificacoesIniciais.map(item => (
-            <Pressable key={item.id} style={[estilos.card, !item.lida && estilos.cardAzul]} onPress={() => setFluxo('rota')}>
+            <Pressable
+              key={item.id}
+              accessibilityRole="button"
+              accessibilityLabel={`${item.lida ? '' : 'Nova. '}${item.titulo}. ${item.descricao}`}
+              style={[estilos.card, !item.lida && estilos.cardAzul]}
+              onPress={() => setFluxo('rota')}>
               <Text style={estilos.valor}>{item.titulo}</Text>
               <Text style={estilos.texto}>{item.descricao}</Text>
             </Pressable>
@@ -835,6 +850,7 @@ export function TelaMotorista({
           onSair={onSair}
           onAbrirViagens={() => setFluxo('viagens')}
           onAbrirContatos={() => setFluxo('contatos')}
+          comModoConducao
         />;
     }
     if (aba === 'Notificações') {
@@ -854,7 +870,12 @@ export function TelaMotorista({
   // nunca cobre um botão de ação. O painel de emergência é que fica por cima de tudo.
   const faixaDePanico = (comNavegacao: boolean) =>
     botaoDePanicoVisivel ? (
-      <BotaoDePanico onPress={panico.acionar} pendentes={panico.pendentes} margemInferior={comNavegacao ? 0 : margemInferior} />
+      <BotaoDePanico
+        onPress={panico.acionar}
+        pendentes={panico.pendentes}
+        margemInferior={comNavegacao ? 0 : margemInferior}
+        grande={modoConducao.ativo && fluxo !== 'mapa'}
+      />
     ) : null;
   const painelDePanico = panico.painelAberto ? (
     <PainelDoPanico
@@ -865,6 +886,18 @@ export function TelaMotorista({
       aoLigar={abrirLink}
     />
   ) : null;
+
+  // Dirigindo: só a tela simplificada, com o pânico no pé. As outras telas voltam quando o modo desliga.
+  // Na tela do mapa a navegação passo a passo já é a interface de condução, então ela não é substituída.
+  if (modoConducao.ativo && fluxo !== 'mapa') {
+    return (
+      <View style={estilos.flex}>
+        <TelaConducaoConectada rota={rota} modo={modoConducao} />
+        {faixaDePanico(false)}
+        {painelDePanico}
+      </View>
+    );
+  }
 
   if (tela && FLUXOS_TELA_CHEIA.includes(fluxo)) {
     return (

@@ -1,6 +1,7 @@
 import React, {useState} from 'react';
-import {ActivityIndicator, Alert, Pressable, ScrollView, Text, View} from 'react-native';
-import {MaterialDesignIcons} from '@react-native-vector-icons/material-design-icons';
+import {ActivityIndicator, Alert, Pressable, ScrollView, View} from 'react-native';
+import {Text} from '../texto';
+import {MaterialDesignIcons} from '../icone';
 import {Masks} from 'react-native-mask-input';
 import {BotaoContornado, BotaoPrincipal, Cabecalho, Campo} from '../componentes';
 import {cores} from '../estilos';

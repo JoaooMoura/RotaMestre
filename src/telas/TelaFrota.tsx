@@ -1,7 +1,8 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
-import {ActivityIndicator, Pressable, ScrollView, Text, View} from 'react-native';
+import {ActivityIndicator, Pressable, ScrollView, View} from 'react-native';
+import {Text} from '../texto';
 import {Camera, CameraRef, Map, Marker} from '@maplibre/maplibre-react-native';
-import {MaterialDesignIcons} from '@react-native-vector-icons/material-design-icons';
+import {MaterialDesignIcons} from '../icone';
 import {Botao, Cabecalho} from '../componentes';
 import {URL_ESTILO_MAPA} from '../configuracao';
 import {cores, estilos} from '../estilos';

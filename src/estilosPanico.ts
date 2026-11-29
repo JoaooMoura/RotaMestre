@@ -16,6 +16,8 @@ export const estilosPanico = StyleSheet.create({
     gap: 8,
     backgroundColor: cores.erro,
   },
+  botaoGrande: {minHeight: 72},
+  botaoTextoGrande: {fontSize: 24, lineHeight: 32},
   botaoPressionado: {backgroundColor: '#991B1B'},
   botaoTexto: {color: '#FFFFFF', fontSize: 16, lineHeight: 24, fontWeight: '700'},
   botaoApoio: {color: '#FFFFFF', fontSize: 12, lineHeight: 16, fontWeight: '500'},
