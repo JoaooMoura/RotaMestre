@@ -94,3 +94,9 @@ backend/test/
 # Dados de mapa gerados localmente (centenas de MB)
 dev/mapas/dados/
 backend/data/
+# Chaves de assinatura e arquivos locais pesados
+*.keystore
+*.jks
+keystore.properties
+imagens.tar
+!android/app/debug.keystore

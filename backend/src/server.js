@@ -450,7 +450,8 @@ function criarServidor({
   validadeToken = '12h',
   seedDemo = false,
   urlOsrm = 'http://127.0.0.1:5000',
-  servicoRoteamento = criarServicoRoteamento({urlOsrm}),
+  intervaloOsrmMs = 0,
+  servicoRoteamento = criarServicoRoteamento({urlOsrm, intervaloMinimoMs: intervaloOsrmMs}),
   servicoLimites = criarIndiceDeLimites([]),
   agora = Date.now,
 }) {
@@ -835,6 +836,7 @@ if (require.main === module) {
       validadeToken: process.env.JWT_VALIDADE || '12h',
       seedDemo: process.env.ROTAMESTRE_SEED_DEMO === '1',
       urlOsrm: process.env.OSRM_URL || 'http://127.0.0.1:5000',
+      intervaloOsrmMs: Number(process.env.OSRM_INTERVALO_MS || 0),
       servicoLimites: carregarLimites(
         process.env.LIMITES_VIA ||
           path.join(__dirname, '..', '..', 'dev', 'mapas', 'dados', 'limites', 'limites.json'),

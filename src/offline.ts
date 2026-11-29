@@ -40,11 +40,11 @@ export type Pendencia = {
 export const POLITICA_OFFLINE = {
   /** Folga ao redor da rota, para o mapa não acabar na borda do trajeto. */
   margemM: 1500,
-  minZoom: 10,
+  minZoom: 7,
   maxZoomDesejado: 16,
   maxZoomMinimo: 12,
-  /** Limite de blocos de mapa por pacote (o MapLibre aceita 6000 por padrão). */
-  limiteDeBlocos: 4000,
+  /** Limite de blocos por download imposto pelo OpenFreeMap (3000 blocos e 50 MB; o MapLibre aceita 6000 por padrão). */
+  limiteDeBlocos: 3000,
   intervaloDeEnvioMs: 15_000,
   intervaloMaximoDeEnvioMs: 120_000,
 } as const;

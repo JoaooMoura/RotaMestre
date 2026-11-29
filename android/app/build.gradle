@@ -85,7 +85,19 @@ android {
         versionCode 1
         versionName "1.0"
     }
+    // Chave de assinatura do release: lida de ~/.gradle/gradle.properties (nunca vai para o git).
+    // Sem as quatro propriedades, o release usa a chave de debug (serve para instalar via adb e para a aula).
+    def temChaveDeRelease = ['ROTAMESTRE_STORE_FILE', 'ROTAMESTRE_STORE_PASSWORD', 'ROTAMESTRE_KEY_ALIAS', 'ROTAMESTRE_KEY_PASSWORD']
+        .every { project.hasProperty(it) }
     signingConfigs {
+        if (temChaveDeRelease) {
+            release {
+                storeFile file(project.property('ROTAMESTRE_STORE_FILE'))
+                storePassword project.property('ROTAMESTRE_STORE_PASSWORD')
+                keyAlias project.property('ROTAMESTRE_KEY_ALIAS')
+                keyPassword project.property('ROTAMESTRE_KEY_PASSWORD')
+            }
+        }
         debug {
             storeFile file('debug.keystore')
             storePassword 'android'
@@ -100,7 +112,7 @@ android {
         release {
             // Caution! In production, you need to generate your own keystore file.
             // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            signingConfig temChaveDeRelease ? signingConfigs.release : signingConfigs.debug
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
         }
@@ -110,6 +122,8 @@ android {
 dependencies {
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
+    // Mesma versão usada pelo @maplibre/maplibre-react-native; o app configura o cliente HTTP do mapa (MainApplication).
+    implementation("org.maplibre.gl:android-sdk-opengl:13.6.1")
 
     if (hermesEnabled.toBoolean()) {
         implementation("com.facebook.react:hermes-android")

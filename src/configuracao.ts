@@ -17,7 +17,8 @@ export function resolverUrlApi(desenvolvimento: boolean, urlProducao: string = U
 export const API_URL = resolverUrlApi(__DEV__);
 
 const URL_ESTILO_DESENVOLVIMENTO = 'http://127.0.0.1:8080/styles/rotamestre/style.json';
-const URL_ESTILO_PRODUCAO = '';
+// OpenFreeMap (gratuito, sem chave). Atribuição "OpenFreeMap © OpenMapTiles, dados © OpenStreetMap" já vem no estilo.
+const URL_ESTILO_PRODUCAO = 'https://tiles.openfreemap.org/styles/liberty';
 
 export function resolverUrlEstiloMapa(
   desenvolvimento: boolean,

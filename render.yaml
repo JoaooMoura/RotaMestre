@@ -1,0 +1,27 @@
+# Blueprint do Render (plano gratuito). Passo a passo em infra/LEIAME-RENDER.md.
+services:
+  - type: web
+    name: rotamestre-api
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      # node:sqlite exige Node >= 22.13.
+      - key: NODE_VERSION
+        value: "22"
+      # Gerado pelo Render no primeiro deploy; nunca fica no repositório.
+      - key: JWT_SECRET
+        generateValue: true
+      # Contas demo (gestor@/motorista@rotamestre.com, senha 123) e a rota RT-001.
+      # O disco do plano gratuito é efêmero: o banco é recriado a cada reinício/deploy.
+      - key: ROTAMESTRE_SEED_DEMO
+        value: "1"
+      # Servidor público do OSRM: no máximo 1 requisição por segundo (o backend espaça as chamadas).
+      - key: OSRM_URL
+        value: https://router.project-osrm.org
+      - key: OSRM_INTERVALO_MS
+        value: "1000"

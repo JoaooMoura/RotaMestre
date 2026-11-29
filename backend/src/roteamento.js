@@ -84,20 +84,42 @@ function criarServicoRoteamento({
   buscar = fetch,
   tempoLimiteMs = TEMPO_LIMITE_MS,
   distanciaMaximaEncaixeM = DISTANCIA_MAXIMA_ENCAIXE_M,
+  // O servidor público do OSRM pede no máximo 1 requisição por segundo; 0 desliga o espaçamento (OSRM local).
+  intervaloMinimoMs = 0,
 }) {
   const base = urlOsrm.replace(/\/+$/, '');
+  let proximaVaga = 0;
+
+  async function esperarVaga() {
+    if (intervaloMinimoMs <= 0) {
+      return;
+    }
+    const agora = Date.now();
+    const minha = Math.max(agora, proximaVaga);
+    proximaVaga = minha + intervaloMinimoMs;
+    if (minha > agora) {
+      await new Promise(resolve => setTimeout(resolve, minha - agora));
+    }
+  }
 
   async function consultarOsrm(pontos) {
     const coordenadas = pontos.map(({latitude, longitude}) => `${longitude},${latitude}`).join(';');
     const url = `${base}/route/v1/driving/${coordenadas}?overview=full&geometries=geojson&steps=true`;
 
+    await esperarVaga();
     let resposta;
     try {
-      resposta = await buscar(url, {signal: AbortSignal.timeout(tempoLimiteMs)});
+      resposta = await buscar(url, {
+        signal: AbortSignal.timeout(tempoLimiteMs),
+        headers: {'User-Agent': 'RotaMestre/1.0 (projeto academico)'},
+      });
     } catch {
       throw erroServico(503, 'Serviço de rotas indisponível. Tente novamente em instantes.');
     }
 
+    if (resposta.status === 429) {
+      throw erroServico(503, 'O serviço de rotas está ocupado. Tente novamente em alguns segundos.');
+    }
     const corpo = await resposta.json().catch(() => null);
     if (corpo?.code === 'NoRoute') {
       throw erroServico(422, 'Não há caminho entre as paradas informadas.');
