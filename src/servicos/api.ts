@@ -1,5 +1,15 @@
 import {API_URL} from '../configuracao';
-import {Frota, Motorista, NovoMotorista, Rota, Sessao, Trajeto} from '../tipos';
+import {
+  ConversaAberta,
+  Frota,
+  ListaDeConversas,
+  MensagemDoChat,
+  Motorista,
+  NovoMotorista,
+  Rota,
+  Sessao,
+  Trajeto,
+} from '../tipos';
 
 export const SEM_CONEXAO = 0;
 
@@ -154,6 +164,38 @@ export function salvarRota(rota: Rota) {
   return requisicao<Rota>(`/rotas/${encodeURIComponent(rota.id)}`, {
     method: 'PUT',
     body: JSON.stringify(rota),
+  });
+}
+
+export type NovaMensagem =
+  | {tipo: 'texto'; texto: string}
+  | {tipo: 'localizacao'; latitude: number; longitude: number};
+
+/** Conversa do chat. O motorista só tem a própria (sem id); o gestor informa o motorista. `resumo`: só a contagem. */
+export function buscarConversa(motoristaId?: string, resumo = false) {
+  const consulta = [
+    motoristaId ? `motorista=${encodeURIComponent(motoristaId)}` : null,
+    resumo ? 'resumo=1' : null,
+  ].filter(Boolean);
+  return requisicao<ConversaAberta>(`/chat${consulta.length > 0 ? `?${consulta.join('&')}` : ''}`);
+}
+
+/** Só o gestor: todas as conversas, com a última mensagem e as não lidas. */
+export function buscarConversas() {
+  return requisicao<ListaDeConversas>('/chat');
+}
+
+export function enviarMensagem(mensagem: NovaMensagem, motoristaId?: string) {
+  return requisicao<MensagemDoChat>('/chat', {
+    method: 'POST',
+    body: JSON.stringify({...mensagem, ...(motoristaId ? {motoristaId} : {})}),
+  });
+}
+
+export function marcarMensagensLidas(motoristaId?: string) {
+  return requisicao<{marcadas: number}>('/chat/lidas', {
+    method: 'POST',
+    body: JSON.stringify(motoristaId ? {motoristaId} : {}),
   });
 }
 

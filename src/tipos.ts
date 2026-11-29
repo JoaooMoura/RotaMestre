@@ -141,3 +141,28 @@ export type Notificacao = {
   lida: boolean;
 };
 
+
+/** Mensagem do chat entre o gestor e um motorista (US08.01/US08.02): só texto e localização. */
+export type MensagemDoChat = {
+  id: number;
+  motoristaId: string;
+  autorId: string;
+  autorPapel: 'motorista' | 'gestor';
+  tipo: 'texto' | 'localizacao';
+  texto?: string;
+  latitude?: number;
+  longitude?: number;
+  criadoEm: number;
+  lidaEm: number | null;
+};
+
+export type ConversaAberta = {motoristaId: string; mensagens?: MensagemDoChat[]; naoLidas: number};
+
+export type ResumoDaConversa = {
+  motoristaId: string;
+  nome: string;
+  naoLidas: number;
+  ultimaMensagem: MensagemDoChat | null;
+};
+
+export type ListaDeConversas = {conversas: ResumoDaConversa[]; totalNaoLidas: number};

@@ -162,6 +162,22 @@ function criarRepositorio(caminhoBanco, {seedDemo = false} = {}) {
       FOREIGN KEY (motorista_id) REFERENCES motoristas(id) ON DELETE CASCADE
     );
 
+    -- Chat entre o gestor e cada motorista (US08.01/US08.02): uma conversa por motorista. Só texto e localização.
+    CREATE TABLE IF NOT EXISTS mensagens (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      motorista_id TEXT NOT NULL,
+      autor_id TEXT NOT NULL,
+      autor_papel TEXT NOT NULL CHECK (autor_papel IN ('motorista', 'gestor')),
+      tipo TEXT NOT NULL CHECK (tipo IN ('texto', 'localizacao')),
+      texto TEXT,
+      latitude REAL,
+      longitude REAL,
+      criado_em INTEGER NOT NULL,
+      lida_em INTEGER,
+      FOREIGN KEY (motorista_id) REFERENCES motoristas(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_mensagens_conversa ON mensagens (motorista_id, id);
+
     -- Comprovantes coletados sem rede e enviados depois (US06.04). Cada envio tem um id gerado no
     -- aparelho: repetir o mesmo id devolve o mesmo resultado, sem criar outro comprovante.
     CREATE TABLE IF NOT EXISTS envios_comprovante (
@@ -804,6 +820,74 @@ function criarRepositorio(caminhoBanco, {seedDemo = false} = {}) {
       );
   }
 
+  const LIMITE_DE_MENSAGENS = 200;
+
+  function paraMensagem(linha) {
+    return {
+      id: linha.id,
+      motoristaId: linha.motorista_id,
+      autorId: linha.autor_id,
+      autorPapel: linha.autor_papel,
+      tipo: linha.tipo,
+      ...(linha.tipo === 'texto' ? {texto: linha.texto} : {latitude: linha.latitude, longitude: linha.longitude}),
+      criadoEm: linha.criado_em,
+      lidaEm: linha.lida_em,
+    };
+  }
+
+  function inserirMensagem({motoristaId, autorId, autorPapel, tipo, texto, latitude, longitude, criadoEm}) {
+    const {lastInsertRowid} = banco
+      .prepare(`
+        INSERT INTO mensagens (motorista_id, autor_id, autor_papel, tipo, texto, latitude, longitude, criado_em)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `)
+      .run(motoristaId, autorId, autorPapel, tipo, texto ?? null, latitude ?? null, longitude ?? null, criadoEm);
+    return paraMensagem(banco.prepare('SELECT * FROM mensagens WHERE id = ?').get(lastInsertRowid));
+  }
+
+  /** As últimas mensagens da conversa, da mais antiga para a mais nova. */
+  function listarMensagens(motoristaId) {
+    return banco
+      .prepare('SELECT * FROM (SELECT * FROM mensagens WHERE motorista_id = ? ORDER BY id DESC LIMIT ?) ORDER BY id')
+      .all(motoristaId, LIMITE_DE_MENSAGENS)
+      .map(paraMensagem);
+  }
+
+  /** Mensagens que o leitor (o papel oposto ao do autor) ainda não leu. */
+  function contarNaoLidas(motoristaId, papelDoLeitor) {
+    return banco
+      .prepare('SELECT COUNT(*) AS n FROM mensagens WHERE motorista_id = ? AND autor_papel <> ? AND lida_em IS NULL')
+      .get(motoristaId, papelDoLeitor).n;
+  }
+
+  function marcarMensagensLidas(motoristaId, papelDoLeitor, lidaEm) {
+    return Number(
+      banco
+        .prepare('UPDATE mensagens SET lida_em = ? WHERE motorista_id = ? AND autor_papel <> ? AND lida_em IS NULL')
+        .run(lidaEm, motoristaId, papelDoLeitor).changes,
+    );
+  }
+
+  /** Lista do gestor: todos os motoristas, com a última mensagem e as não lidas; conversas recentes primeiro. */
+  function listarConversas() {
+    return listarMotoristas()
+      .map(motorista => {
+        const ultima = banco
+          .prepare('SELECT * FROM mensagens WHERE motorista_id = ? ORDER BY id DESC LIMIT 1')
+          .get(motorista.id);
+        return {
+          motoristaId: motorista.id,
+          nome: motorista.nome,
+          naoLidas: contarNaoLidas(motorista.id, 'gestor'),
+          ultimaMensagem: ultima ? paraMensagem(ultima) : null,
+        };
+      })
+      .sort(
+        (a, b) =>
+          (b.ultimaMensagem?.criadoEm ?? 0) - (a.ultimaMensagem?.criadoEm ?? 0) || a.nome.localeCompare(b.nome),
+      );
+  }
+
   function removerPosicao(motoristaId) {
     banco.prepare('DELETE FROM posicoes_motoristas WHERE motorista_id = ?').run(motoristaId);
   }
@@ -869,6 +953,11 @@ function criarRepositorio(caminhoBanco, {seedDemo = false} = {}) {
     buscarUsuario,
     registrarComprovanteEnviado,
     registrarPosicao,
+    inserirMensagem,
+    listarMensagens,
+    listarConversas,
+    contarNaoLidas,
+    marcarMensagensLidas,
     removerPosicao,
     listarFrota,
     listarMotoristas,

@@ -18,8 +18,11 @@ import {
   ProgressoEtapas,
 } from '../componentes';
 import {cores, estilos} from '../estilos';
+import {estilosChat} from '../estilosChat';
 import {primeiroNome} from '../nomes';
 import {Motorista, Parada, Rota, TipoParada, Usuario} from '../tipos';
+import {DependenciasChat, useNaoLidasViewModel} from '../viewmodels/ChatViewModel';
+import {TelaChat} from './TelaChat';
 import {TelaFrota} from './TelaFrota';
 import {
   mascararData,
@@ -35,7 +38,7 @@ import {
 } from '../validacao';
 
 type Aba = 'Início' | 'Rotas' | 'Motoristas' | 'Perfil';
-type Fluxo = 'base' | 'criar' | 'organizar' | 'atribuir' | 'detalhe' | 'reatribuir' | 'frota';
+type Fluxo = 'base' | 'criar' | 'organizar' | 'atribuir' | 'detalhe' | 'reatribuir' | 'frota' | 'chat';
 
 const ITENS_NAVEGACAO: ItemNavegacao[] = [
   {nome: 'Início', icone: 'view-dashboard-outline', iconeAtivo: 'view-dashboard'},
@@ -64,7 +67,9 @@ type Props = {
   /** Relê rota e motoristas do servidor sem piscar a tela nem avisar de falhas. */
   onAtualizar?: () => Promise<void>;
   onSair: () => void;
-};
+  /** Só para testes: o serviço e os intervalos do chat (por padrão, a API real). */
+  dependenciasChat?: DependenciasChat;
+}
 
 export function TelaGestorSprint({
   usuario,
@@ -73,6 +78,7 @@ export function TelaGestorSprint({
   onAtualizarRota,
   onAtualizar,
   onSair,
+  dependenciasChat,
 }: Props) {
   const [aba, setAba] = useState<Aba>('Início');
   const [fluxo, setFluxo] = useState<Fluxo>('base');
@@ -86,6 +92,9 @@ export function TelaGestorSprint({
   const [observacao, setObservacao] = useState('');
   const [paradas, setParadas] = useState<Parada[]>([]);
   const [motoristaId, setMotoristaId] = useState(rota.motoristaId);
+  const [conversaCom, setConversaCom] = useState<Motorista | null>(null);
+  // Não lidas por motorista: consulta a cada 30 s (pausada enquanto uma conversa está aberta, que tem a sua).
+  const naoLidas = useNaoLidasViewModel('gestor', fluxo !== 'chat', dependenciasChat);
 
   const responsavel = motoristas.find(item => item.id === rota.motoristaId);
 
@@ -220,6 +229,11 @@ export function TelaGestorSprint({
   function trocarAba(item: string) {
     setAba(item as Aba);
     setFluxo('base');
+  }
+
+  function abrirConversa(motorista: Motorista) {
+    setConversaCom(motorista);
+    setFluxo('chat');
   }
 
   function situacaoMotorista(motorista: Motorista) {
@@ -578,6 +592,23 @@ export function TelaGestorSprint({
               <View style={estilos.flex}>
                 <Text style={estilos.linhaListaTitulo}>{motorista.nome}</Text>
                 <Text style={estilos.textoApoio}>{motorista.veiculo}</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    (naoLidas.porMotorista[motorista.id] ?? 0) > 0
+                      ? `Conversar com ${motorista.nome}, ${naoLidas.porMotorista[motorista.id]} não lidas`
+                      : `Conversar com ${motorista.nome}`
+                  }
+                  onPress={() => abrirConversa(motorista)}
+                  style={estilosChat.conversarBotao}>
+                  <MaterialDesignIcons name="message-text-outline" size={20} color={cores.primaria} />
+                  <Text style={estilosChat.conversarTexto}>Conversar</Text>
+                  {(naoLidas.porMotorista[motorista.id] ?? 0) > 0 ? (
+                    <View style={estilosChat.conversarSelo}>
+                      <Text style={estilosChat.conversarSeloTexto}>{naoLidas.porMotorista[motorista.id]}</Text>
+                    </View>
+                  ) : null}
+                </Pressable>
               </View>
               <View style={estilos.etiqueta}>
                 <MaterialDesignIcons name={situacao.icone} size={14} color={situacao.cor} />
@@ -603,6 +634,22 @@ export function TelaGestorSprint({
     return conteudoInicio();
   }
 
+  if (fluxo === 'chat' && conversaCom) {
+    return (
+      <TransicaoEntrada key="chat">
+        <TelaChat
+          papel="gestor"
+          motoristaId={conversaCom.id}
+          titulo={conversaCom.nome}
+          subtitulo="Conversa com o motorista"
+          onVoltar={() => setFluxo('base')}
+          aoMarcarLidas={naoLidas.atualizar}
+          dependencias={dependenciasChat}
+        />
+      </TransicaoEntrada>
+    );
+  }
+
   if (fluxo === 'frota') {
     return (
       <TransicaoEntrada key="frota">
@@ -626,7 +673,7 @@ export function TelaGestorSprint({
         {emDetalhe ? telaDetalhe() : conteudoAba()}
       </TransicaoEntrada>
       <NavegacaoInferior
-        itens={ITENS_NAVEGACAO}
+        itens={ITENS_NAVEGACAO.map(item => (item.nome === 'Motoristas' ? {...item, selo: naoLidas.total} : item))}
         ativa={emDetalhe ? 'Rotas' : aba}
         onPress={trocarAba}
       />

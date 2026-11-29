@@ -37,7 +37,9 @@ import {
   validarObservacao,
   validarRecebedor,
 } from '../validacao';
-import {useRestricaoPorMovimento} from '../viewmodels/LocalizacaoViewModel';
+import {DependenciasChat, useNaoLidasViewModel} from '../viewmodels/ChatViewModel';
+import {useLocalizacao, usePosicaoAtual, useRestricaoPorMovimento} from '../viewmodels/LocalizacaoViewModel';
+import {TelaChat} from './TelaChat';
 import {MENSAGEM_ENTRAR_PARA_COLETAR} from '../offline';
 import {useOffline} from '../viewmodels/OfflineViewModel';
 import {
@@ -71,12 +73,13 @@ const OPCOES_GALERIA: ImageLibraryOptions = {
   restrictMimeTypes: TIPOS_FOTO_ACEITOS,
 };
 
-type Aba = 'Hoje' | 'Minha rota' | 'Notificações' | 'Perfil';
+type Aba = 'Hoje' | 'Minha rota' | 'Notificações' | 'Central' | 'Perfil';
 
 const ITENS_NAVEGACAO: ItemNavegacao[] = [
   {nome: 'Hoje', icone: 'home-outline', iconeAtivo: 'home'},
   {nome: 'Minha rota', icone: 'map-outline', iconeAtivo: 'map'},
   {nome: 'Notificações', icone: 'bell-outline', iconeAtivo: 'bell'},
+  {nome: 'Central', icone: 'message-text-outline', iconeAtivo: 'message-text'},
   {nome: 'Perfil', icone: 'account-circle-outline', iconeAtivo: 'account-circle'},
 ];
 
@@ -104,15 +107,41 @@ type Props = {
   /** Relê a rota do servidor sem piscar nem avisar de falhas (o gestor pode ter mudado algo por fora). */
   onAtualizar?: () => Promise<void>;
   onSair: () => void;
+  /** Só para testes: o serviço e os intervalos do chat (por padrão, a API real). */
+  dependenciasChat?: DependenciasChat;
 };
+
+/**
+ * Central: conversa com o gestor (US08.01/US08.02). Mora fora de TelaMotorista para ler a localização só aqui:
+ * a posição só vai para o chat se for atual, e a digitação fica bloqueada em movimento (US05.06).
+ */
+function CentralDoMotorista({dependencias, aoMarcarLidas}: {dependencias?: DependenciasChat; aoMarcarLidas: () => void}) {
+  const restrito = useRestricaoPorMovimento();
+  const {estado} = useLocalizacao();
+  const posicao = usePosicaoAtual();
+  const atual = estado.tipo === 'ativa' && !estado.desatualizada && posicao ? posicao : null;
+  return (
+    <TelaChat
+      papel="motorista"
+      titulo="Central"
+      subtitulo="Conversa com o gestor"
+      restrito={restrito}
+      posicao={atual ? {latitude: atual.latitude, longitude: atual.longitude} : null}
+      aoMarcarLidas={aoMarcarLidas}
+      dependencias={dependencias}
+    />
+  );
+}
 
 /** Telas só de acompanhamento: a rota é relida sozinha. Nas de preenchimento (assinatura, foto, status, nova parada) nada é relido. */
 const FLUXOS_ATUALIZADOS: Fluxo[] = ['base', 'rota', 'ativa', 'pausada'];
 const INTERVALO_DE_ATUALIZACAO_MS = 30000;
 
-export function TelaMotorista({usuario, rota, onAtualizarRota, onAtualizar, onSair}: Props) {
+export function TelaMotorista({usuario, rota, onAtualizarRota, onAtualizar, onSair, dependenciasChat}: Props) {
   const [aba, setAba] = useState<Aba>('Hoje');
   const [fluxo, setFluxo] = useState<Fluxo>('base');
+  // Não lidas: consulta a cada 30 s (pausada na Central, que tem a sua consulta de 5 s e marca como lidas ao abrir).
+  const naoLidas = useNaoLidasViewModel('motorista', aba !== 'Central', dependenciasChat);
 
   // Atualização automática: a cada 30 s e ao voltar ao primeiro plano, só nas telas de acompanhamento.
   const atualizarRef = React.useRef(onAtualizar);
@@ -744,6 +773,9 @@ export function TelaMotorista({usuario, rota, onAtualizarRota, onAtualizar, onSa
   }
 
   function conteudoAba() {
+    if (aba === 'Central') {
+      return <CentralDoMotorista dependencias={dependenciasChat} aoMarcarLidas={naoLidas.atualizar} />;
+    }
     if (aba === 'Perfil') {
       return <PerfilUsuario usuario={usuario} onSair={onSair} onAbrirViagens={() => setFluxo('viagens')} />;
     }
@@ -770,7 +802,11 @@ export function TelaMotorista({usuario, rota, onAtualizarRota, onAtualizar, onSa
     <View style={estilos.telaComNavegacao}>
       <StatusBar barStyle="light-content" />
       <TransicaoEntrada key={chaveTela}>{tela ?? conteudoAba()}</TransicaoEntrada>
-      <NavegacaoInferior itens={ITENS_NAVEGACAO} ativa={abaDestacada} onPress={trocarAba} />
+      <NavegacaoInferior
+        itens={ITENS_NAVEGACAO.map(item => (item.nome === 'Central' && aba !== 'Central' ? {...item, selo: naoLidas.total} : item))}
+        ativa={abaDestacada}
+        onPress={trocarAba}
+      />
     </View>
   );
 }

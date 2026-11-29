@@ -265,6 +265,8 @@ export type ItemNavegacao = {
   nome: string;
   icone: NomeIcone;
   iconeAtivo: NomeIcone;
+  /** Contador (ex.: mensagens não lidas) mostrado sobre o ícone; 0 ou ausente não mostra nada. */
+  selo?: number;
 };
 
 type NavegacaoInferiorProps = {
@@ -290,7 +292,7 @@ export function NavegacaoInferior({itens, ativa, onPress}: NavegacaoInferiorProp
             onPress={() => onPress(item.nome)}
             accessibilityRole="tab"
             accessibilityState={{selected: selecionada}}
-            accessibilityLabel={item.nome}>
+            accessibilityLabel={item.selo ? `${item.nome}, ${item.selo} não lidas` : item.nome}>
             <View
               style={[
                 estilos.navegacaoIndicador,
@@ -301,6 +303,11 @@ export function NavegacaoInferior({itens, ativa, onPress}: NavegacaoInferiorProp
                 size={24}
                 color={selecionada ? cores.primariaPressionada : cores.textoApoio}
               />
+              {item.selo ? (
+                <View style={estilos.navegacaoSelo}>
+                  <Text style={estilos.navegacaoSeloTexto}>{item.selo > 99 ? '99+' : item.selo}</Text>
+                </View>
+              ) : null}
             </View>
             <Text
               style={[

@@ -223,6 +223,33 @@ function validarPosicaoCompartilhada(corpo, agora) {
   };
 }
 
+const TAMANHO_MAXIMO_DA_MENSAGEM = 500;
+
+/** Valida o corpo de POST /api/chat. Devolve {erro} ou {mensagem: {tipo, texto | latitude, longitude}}. */
+function validarMensagemDoChat(corpo) {
+  if (corpo === null || typeof corpo !== 'object' || Array.isArray(corpo)) {
+    return {erro: 'Informe a mensagem.'};
+  }
+  const tipo = corpo.tipo ?? 'texto';
+  if (tipo === 'localizacao') {
+    if (!posicaoValida(corpo)) {
+      return {erro: 'Informe a localização (latitude e longitude válidas).'};
+    }
+    return {mensagem: {tipo, latitude: corpo.latitude, longitude: corpo.longitude}};
+  }
+  if (tipo !== 'texto') {
+    return {erro: 'Tipo de mensagem inválido. Use "texto" ou "localizacao".'};
+  }
+  if (typeof corpo.texto !== 'string' || corpo.texto.trim().length === 0) {
+    return {erro: 'Escreva a mensagem.'};
+  }
+  const texto = corpo.texto.trim();
+  if (texto.length > TAMANHO_MAXIMO_DA_MENSAGEM) {
+    return {erro: `A mensagem deve ter no máximo ${TAMANHO_MAXIMO_DA_MENSAGEM} caracteres.`};
+  }
+  return {mensagem: {tipo, texto}};
+}
+
 function temLocalizacao(parada) {
   return parada.latitude !== undefined && parada.longitude !== undefined;
 }
@@ -636,6 +663,77 @@ function criarServidor({
         return;
       }
 
+      // US08.01/US08.02 — chat entre o gestor e cada motorista (uma conversa por motorista).
+      if (url.pathname === '/api/chat' || url.pathname === '/api/chat/lidas') {
+        const usuario = exigirUsuario(requisicao, ['motorista', 'gestor']);
+        // O motorista só enxerga a própria conversa; o gestor escolhe o motorista.
+        const resolverMotorista = idInformado => {
+          if (usuario.papel === 'motorista') {
+            if (idInformado !== undefined && idInformado !== null && idInformado !== usuario.id) {
+              throw erroHttp(403, 'Motorista só acessa a própria conversa.');
+            }
+            return usuario.id;
+          }
+          if (typeof idInformado !== 'string' || idInformado.trim() === '') {
+            throw erroHttp(400, 'Informe o motorista da conversa.');
+          }
+          if (!repositorio.listarMotoristas().some(m => m.id === idInformado)) {
+            throw erroHttp(404, 'Motorista não encontrado.');
+          }
+          return idInformado;
+        };
+
+        if (url.pathname === '/api/chat' && requisicao.method === 'GET') {
+          const idInformado = url.searchParams.get('motorista') ?? undefined;
+          if (usuario.papel === 'gestor' && idInformado === undefined) {
+            const conversas = repositorio.listarConversas();
+            responder(resposta, 200, {
+              conversas,
+              totalNaoLidas: conversas.reduce((soma, conversa) => soma + conversa.naoLidas, 0),
+            });
+            return;
+          }
+          const motoristaId = resolverMotorista(idInformado);
+          // ?resumo=1: só a contagem de não lidas (consulta leve do contador, sem o histórico).
+          const soContagem = url.searchParams.get('resumo') === '1';
+          responder(resposta, 200, {
+            motoristaId,
+            ...(soContagem ? {} : {mensagens: repositorio.listarMensagens(motoristaId)}),
+            naoLidas: repositorio.contarNaoLidas(motoristaId, usuario.papel),
+          });
+          return;
+        }
+
+        if (url.pathname === '/api/chat' && requisicao.method === 'POST') {
+          const corpo = await lerJson(requisicao);
+          const {erro: erroMensagem, mensagem} = validarMensagemDoChat(corpo);
+          if (erroMensagem) {
+            throw erroHttp(400, erroMensagem);
+          }
+          const motoristaId = resolverMotorista(corpo.motoristaId);
+          responder(
+            resposta,
+            201,
+            repositorio.inserirMensagem({
+              ...mensagem,
+              motoristaId,
+              autorId: usuario.id,
+              autorPapel: usuario.papel,
+              criadoEm: agora(),
+            }),
+          );
+          return;
+        }
+
+        if (url.pathname === '/api/chat/lidas' && requisicao.method === 'POST') {
+          const corpo = await lerJson(requisicao);
+          const idInformado = corpo !== null && typeof corpo === 'object' ? corpo.motoristaId : undefined;
+          const motoristaId = resolverMotorista(idInformado);
+          responder(resposta, 200, {marcadas: repositorio.marcarMensagensLidas(motoristaId, usuario.papel, agora())});
+          return;
+        }
+      }
+
       // Só o gestor vê a frota (posição e andamento das tarefas dos motoristas).
       if (url.pathname === '/api/frota' && requisicao.method === 'GET') {
         exigirUsuario(requisicao, ['gestor']);
@@ -862,4 +960,4 @@ if (require.main === module) {
   process.on('SIGTERM', encerrar);
 }
 
-module.exports = {criarServidor, validarRota, validarCadastroMotorista};
+module.exports = {criarServidor, validarRota, validarCadastroMotorista, validarMensagemDoChat};
