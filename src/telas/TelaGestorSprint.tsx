@@ -23,6 +23,9 @@ import {primeiroNome} from '../nomes';
 import {Motorista, Parada, Rota, TipoParada, Usuario} from '../tipos';
 import {DependenciasChat, useNaoLidasViewModel} from '../viewmodels/ChatViewModel';
 import {TelaChat} from './TelaChat';
+import {FaixaDePanico} from '../componentesPanico';
+import {AlertaDePanico} from '../tipos';
+import {DependenciasAlertas, useAlertasDePanicoViewModel} from '../viewmodels/AlertasDePanicoViewModel';
 import {TelaFrota} from './TelaFrota';
 import {
   mascararData,
@@ -69,6 +72,8 @@ type Props = {
   onSair: () => void;
   /** Só para testes: o serviço e os intervalos do chat (por padrão, a API real). */
   dependenciasChat?: DependenciasChat;
+  /** Só para testes: o serviço e o intervalo da consulta de alertas de pânico (por padrão, a API real). */
+  dependenciasAlertas?: DependenciasAlertas;
 }
 
 export function TelaGestorSprint({
@@ -79,6 +84,7 @@ export function TelaGestorSprint({
   onAtualizar,
   onSair,
   dependenciasChat,
+  dependenciasAlertas,
 }: Props) {
   const [aba, setAba] = useState<Aba>('Início');
   const [fluxo, setFluxo] = useState<Fluxo>('base');
@@ -95,6 +101,9 @@ export function TelaGestorSprint({
   const [conversaCom, setConversaCom] = useState<Motorista | null>(null);
   // Não lidas por motorista: consulta a cada 30 s (pausada enquanto uma conversa está aberta, que tem a sua).
   const naoLidas = useNaoLidasViewModel('gestor', fluxo !== 'chat', dependenciasChat);
+  // Alertas de pânico abertos (US08.03): consulta a cada 10 s em primeiro plano, em qualquer tela.
+  const alertas = useAlertasDePanicoViewModel(true, dependenciasAlertas);
+  const [focoDoAlerta, setFocoDoAlerta] = useState<AlertaDePanico | null>(null);
 
   const responsavel = motoristas.find(item => item.id === rota.motoristaId);
 
@@ -230,6 +239,29 @@ export function TelaGestorSprint({
     setAba(item as Aba);
     setFluxo('base');
   }
+
+  function verAlertaNoMapa(alerta: AlertaDePanico) {
+    setFocoDoAlerta(alerta);
+    setFluxo('frota');
+  }
+
+  async function atenderAlerta(alerta: AlertaDePanico) {
+    const resultado = await alertas.atender(alerta.id);
+    if (!resultado.ok) {
+      Alert.alert('Alerta de pânico', resultado.mensagem);
+    }
+  }
+
+  const faixaDePanico = (
+    <FaixaDePanico
+      alertas={alertas.abertos}
+      semAtualizacao={alertas.semAtualizacao}
+      atendendo={alertas.atendendo}
+      agora={Date.now()}
+      aoVerNoMapa={verAlertaNoMapa}
+      aoAtender={atenderAlerta}
+    />
+  );
 
   function abrirConversa(motorista: Motorista) {
     setConversaCom(motorista);
@@ -637,6 +669,7 @@ export function TelaGestorSprint({
   if (fluxo === 'chat' && conversaCom) {
     return (
       <TransicaoEntrada key="chat">
+        {faixaDePanico}
         <TelaChat
           papel="gestor"
           motoristaId={conversaCom.id}
@@ -653,7 +686,18 @@ export function TelaGestorSprint({
   if (fluxo === 'frota') {
     return (
       <TransicaoEntrada key="frota">
-        <TelaFrota onVoltar={() => setFluxo('base')} />
+        {faixaDePanico}
+        <TelaFrota
+          foco={
+            focoDoAlerta && alertas.abertos.some(a => a.id === focoDoAlerta.id)
+              ? {latitude: focoDoAlerta.latitude, longitude: focoDoAlerta.longitude, titulo: focoDoAlerta.nome}
+              : undefined
+          }
+          onVoltar={() => {
+            setFocoDoAlerta(null);
+            setFluxo('base');
+          }}
+        />
       </TransicaoEntrada>
     );
   }
@@ -669,11 +713,18 @@ export function TelaGestorSprint({
   return (
     <View style={estilos.telaComNavegacao}>
       <StatusBar barStyle="light-content" />
+      {faixaDePanico}
       <TransicaoEntrada key={emDetalhe ? 'detalhe' : aba}>
         {emDetalhe ? telaDetalhe() : conteudoAba()}
       </TransicaoEntrada>
       <NavegacaoInferior
-        itens={ITENS_NAVEGACAO.map(item => (item.nome === 'Motoristas' ? {...item, selo: naoLidas.total} : item))}
+        itens={ITENS_NAVEGACAO.map(item => {
+          if (item.nome === 'Motoristas') {
+            return {...item, selo: naoLidas.total};
+          }
+          // Alerta de pânico aberto: selo vermelho em "Início", onde o gestor acompanha a operação.
+          return item.nome === 'Início' ? {...item, selo: alertas.abertos.length, seloUrgente: true} : item;
+        })}
         ativa={emDetalhe ? 'Rotas' : aba}
         onPress={trocarAba}
       />

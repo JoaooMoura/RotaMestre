@@ -267,6 +267,8 @@ export type ItemNavegacao = {
   iconeAtivo: NomeIcone;
   /** Contador (ex.: mensagens não lidas) mostrado sobre o ícone; 0 ou ausente não mostra nada. */
   selo?: number;
+  /** Selo de urgência (ex.: alerta de pânico aberto): vermelho em vez do tom de aviso. */
+  seloUrgente?: boolean;
 };
 
 type NavegacaoInferiorProps = {
@@ -292,7 +294,9 @@ export function NavegacaoInferior({itens, ativa, onPress}: NavegacaoInferiorProp
             onPress={() => onPress(item.nome)}
             accessibilityRole="tab"
             accessibilityState={{selected: selecionada}}
-            accessibilityLabel={item.selo ? `${item.nome}, ${item.selo} não lidas` : item.nome}>
+            accessibilityLabel={
+              item.selo ? `${item.nome}, ${item.selo} ${item.seloUrgente ? 'alertas abertos' : 'não lidas'}` : item.nome
+            }>
             <View
               style={[
                 estilos.navegacaoIndicador,
@@ -304,7 +308,7 @@ export function NavegacaoInferior({itens, ativa, onPress}: NavegacaoInferiorProp
                 color={selecionada ? cores.primariaPressionada : cores.textoApoio}
               />
               {item.selo ? (
-                <View style={estilos.navegacaoSelo}>
+                <View style={[estilos.navegacaoSelo, item.seloUrgente && estilos.navegacaoSeloUrgente]}>
                   <Text style={estilos.navegacaoSeloTexto}>{item.selo > 99 ? '99+' : item.selo}</Text>
                 </View>
               ) : null}
@@ -518,9 +522,11 @@ type PerfilUsuarioProps = {
   onSair: () => void;
   /** Motorista: abre as viagens gravadas neste aparelho (US09.02). */
   onAbrirViagens?: () => void;
+  /** Motorista: abre os contatos de emergência (US08.04). */
+  onAbrirContatos?: () => void;
 };
 
-export function PerfilUsuario({usuario, onSair, onAbrirViagens}: PerfilUsuarioProps) {
+export function PerfilUsuario({usuario, onSair, onAbrirViagens, onAbrirContatos}: PerfilUsuarioProps) {
   return (
     <LayoutFaixa
       faixa={
@@ -559,6 +565,11 @@ export function PerfilUsuario({usuario, onSair, onAbrirViagens}: PerfilUsuarioPr
       {onAbrirViagens ? (
         <View style={estilos.perfilBotao}>
           <BotaoContornado titulo="Minhas viagens" icone="history" onPress={onAbrirViagens} />
+        </View>
+      ) : null}
+      {onAbrirContatos ? (
+        <View style={estilos.perfilBotao}>
+          <BotaoContornado titulo="Contatos de emergência" icone="account-alert-outline" onPress={onAbrirContatos} />
         </View>
       ) : null}
       <BotaoContornado titulo="Sair da conta" icone="logout" perigo onPress={onSair} />

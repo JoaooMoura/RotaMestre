@@ -1,9 +1,10 @@
 import React, {useContext, useEffect, useRef, useState} from 'react';
-import {ActivityIndicator, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, View} from 'react-native';
+import {ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View} from 'react-native';
 import {MaterialDesignIcons} from '@react-native-vector-icons/material-design-icons';
 import {SafeAreaInsetsContext} from 'react-native-safe-area-context';
 import {descreverCoordenadas, formatarHoraDaMensagem, linkDoMapa, POLITICA_CHAT} from '../chat';
 import {BotaoPrincipal, Cabecalho} from '../componentes';
+import {abrirNoSistema} from '../panico';
 import {AvisoDeRestricao, CampoDeTexto} from '../componentesLocalizacao';
 import {cores} from '../estilos';
 import {estilosChat as e} from '../estilosChat';
@@ -30,31 +31,43 @@ type Props = {
 function Balao({mensagem, propria, agora, aoAbrirMapa}: {mensagem: MensagemDoChat; propria: boolean; agora: number; aoAbrirMapa: () => void}) {
   const hora = formatarHoraDaMensagem(mensagem.criadoEm, agora);
   const lida = propria && mensagem.lidaEm !== null;
-  const corTexto = propria ? e.textoPropria : e.textoRecebida;
+  // Alerta do botão de pânico (US08.03): destaque em vermelho, com ícone e texto, para os dois lados da conversa.
+  const panico = mensagem.texto?.startsWith('ALERTA DE PÂNICO') ?? false;
+  const corTexto = panico ? e.textoPanico : propria ? e.textoPropria : e.textoRecebida;
+  const corMeta = panico ? e.metaPanico : propria ? e.metaPropria : e.metaRecebida;
   return (
     <View style={[e.linha, propria && e.linhaPropria]}>
-      <View style={[e.balao, propria ? e.balaoPropria : e.balaoRecebida]}>
+      <View style={[e.balao, panico ? e.balaoPanico : propria ? e.balaoPropria : e.balaoRecebida]}>
         {mensagem.tipo === 'texto' ? (
-          <Text style={[e.texto, corTexto]}>{mensagem.texto}</Text>
+          <View style={e.localizacaoLinha}>
+            {panico ? <MaterialDesignIcons name="alert-octagon" size={24} color={cores.erro} /> : null}
+            <Text style={[e.texto, corTexto, panico && e.textoNegrito]}>{mensagem.texto}</Text>
+          </View>
         ) : (
           <>
             <View style={e.localizacaoLinha}>
-              <MaterialDesignIcons name="map-marker-outline" size={24} color={propria ? '#FFFFFF' : cores.primaria} />
+              <MaterialDesignIcons
+                name={panico ? 'alert-octagon' : 'map-marker-outline'}
+                size={24}
+                color={panico ? cores.erro : propria ? '#FFFFFF' : cores.primaria}
+              />
               <View>
-                <Text style={[e.texto, corTexto]}>Localização compartilhada</Text>
+                <Text style={[e.texto, corTexto, panico && e.textoNegrito]}>
+                  {mensagem.texto ?? 'Localização compartilhada'}
+                </Text>
                 {mensagem.latitude !== undefined && mensagem.longitude !== undefined ? (
-                  <Text style={[e.meta, propria ? e.metaPropria : e.metaRecebida]}>
+                  <Text style={[e.meta, corMeta]}>
                     {descreverCoordenadas(mensagem.latitude, mensagem.longitude)}
                   </Text>
                 ) : null}
               </View>
             </View>
             <Pressable accessibilityRole="button" accessibilityLabel="Abrir no mapa" onPress={aoAbrirMapa} hitSlop={8}>
-              <Text style={[e.localizacaoAbrir, propria ? e.abrirPropria : e.abrirRecebida]}>Abrir no mapa</Text>
+              <Text style={[e.localizacaoAbrir, propria && !panico ? e.abrirPropria : e.abrirRecebida, panico && e.abrirPanico]}>Abrir no mapa</Text>
             </Pressable>
           </>
         )}
-        <Text style={[e.meta, propria ? e.metaPropria : e.metaRecebida]}>
+        <Text style={[e.meta, corMeta]}>
           {hora}
           {lida ? ' · Lida' : ''}
         </Text>
@@ -77,7 +90,7 @@ export function TelaChat({
   posicao,
   aoMarcarLidas,
   dependencias,
-  abrirLink = Linking.openURL,
+  abrirLink = abrirNoSistema,
 }: Props) {
   const vm = useChatViewModel({motoristaId, papel, aoMarcarLidas, dependencias});
   const [texto, setTexto] = useState('');

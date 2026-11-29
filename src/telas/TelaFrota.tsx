@@ -17,15 +17,20 @@ const ATUALIZACAO_DA_IDADE_MS = 5000;
 type Props = {
   onVoltar: () => void;
   dependencias?: DependenciasDaFrota;
+  /** Alerta de pânico a destacar: o mapa abre centrado neste ponto (nulo quando não há posição conhecida). */
+  foco?: {latitude: number | null; longitude: number | null; titulo: string};
 };
 
 /** Frota no mapa (US03.04): só para o gestor. Posição antiga nunca é mostrada como atual. */
-export function TelaFrota({onVoltar, dependencias}: Props) {
+export function TelaFrota({onVoltar, dependencias, foco}: Props) {
   const {estado, atualizar} = useFrotaViewModel(dependencias);
   const [agora, setAgora] = useState(() => Date.now());
   const [selecionadoId, setSelecionadoId] = useState<string | null>(null);
   const cameraRef = useRef<CameraRef>(null);
-  const enquadrou = useRef(false);
+  const pontoDoFoco: Coordenada | null =
+    foco && foco.latitude !== null && foco.longitude !== null ? [foco.longitude, foco.latitude] : null;
+  // Com um alerta em foco o mapa não reenquadra a frota inteira por cima dele.
+  const enquadrou = useRef(pontoDoFoco !== null);
 
   // Faz os dados "envelhecerem" na tela entre uma consulta e outra (e quando a consulta falha).
   useEffect(() => {
@@ -54,6 +59,14 @@ export function TelaFrota({onVoltar, dependencias}: Props) {
       cameraRef.current?.fitBounds(limites, {padding: PREENCHIMENTO, duration: 600});
     }
   }, [posicoes]);
+
+  const longitudeDoFoco = pontoDoFoco?.[0];
+  const latitudeDoFoco = pontoDoFoco?.[1];
+  useEffect(() => {
+    if (longitudeDoFoco !== undefined && latitudeDoFoco !== undefined) {
+      cameraRef.current?.easeTo({center: [longitudeDoFoco, latitudeDoFoco], zoom: 15, duration: 600});
+    }
+  }, [longitudeDoFoco, latitudeDoFoco]);
 
   function selecionar(m: MotoristaNaFrota) {
     setSelecionadoId(m.motoristaId);
@@ -98,7 +111,18 @@ export function TelaFrota({onVoltar, dependencias}: Props) {
           ) : null}
           <View style={estilos.frotaMapa}>
             <Map mapStyle={URL_ESTILO_MAPA} style={estilos.mapaTela}>
-              <Camera ref={cameraRef} initialViewState={{center: CENTRO_PADRAO, zoom: 10}} />
+              <Camera ref={cameraRef} initialViewState={{center: pontoDoFoco ?? CENTRO_PADRAO, zoom: pontoDoFoco ? 15 : 10}} />
+              {pontoDoFoco && foco ? (
+                <Marker id="alerta-de-panico" lngLat={pontoDoFoco}>
+                  <View
+                    accessible
+                    accessibilityRole="image"
+                    accessibilityLabel={`Alerta de pânico de ${foco.titulo}`}
+                    style={estilos.frotaMarcadorPanico}>
+                    <MaterialDesignIcons name="alert-octagon" size={28} color="#FFFFFF" />
+                  </View>
+                </Marker>
+              ) : null}
               {motoristas.map(m =>
                 m.posicao ? (
                   <Marker

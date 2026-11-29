@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import {MaterialDesignIcons} from '@react-native-vector-icons/material-design-icons';
+import {SafeAreaInsetsContext} from 'react-native-safe-area-context';
 import {TransicaoEntrada} from '../animacoes';
 import {
   Badge,
@@ -38,8 +39,18 @@ import {
   validarRecebedor,
 } from '../validacao';
 import {DependenciasChat, useNaoLidasViewModel} from '../viewmodels/ChatViewModel';
-import {useLocalizacao, usePosicaoAtual, useRestricaoPorMovimento} from '../viewmodels/LocalizacaoViewModel';
+import {
+  useLocalizacao,
+  usePosicaoAtual,
+  useRestricaoPorMovimento,
+  useStoreDaPosicao,
+} from '../viewmodels/LocalizacaoViewModel';
 import {TelaChat} from './TelaChat';
+import {abrirNoSistema} from '../panico';
+import {TelaContatosEmergencia} from './TelaContatosEmergencia';
+import {BotaoDePanico, PainelDoPanico} from '../componentesPanico';
+import {DependenciasContatos, useContatosViewModel} from '../viewmodels/ContatosViewModel';
+import {DependenciasPanico, usePanicoViewModel} from '../viewmodels/PanicoViewModel';
 import {MENSAGEM_ENTRAR_PARA_COLETAR} from '../offline';
 import {useOffline} from '../viewmodels/OfflineViewModel';
 import {
@@ -96,9 +107,20 @@ type Fluxo =
   | 'foto'
   | 'mapa'
   | 'viagens'
+  | 'contatos'
   | 'concluida';
 
-const FLUXOS_TELA_CHEIA: Fluxo[] = ['adicionar', 'verificar', 'status', 'assinatura', 'foto', 'mapa', 'viagens', 'concluida'];
+const FLUXOS_TELA_CHEIA: Fluxo[] = [
+  'adicionar',
+  'verificar',
+  'status',
+  'assinatura',
+  'foto',
+  'mapa',
+  'viagens',
+  'contatos',
+  'concluida',
+];
 
 type Props = {
   usuario: Usuario;
@@ -109,6 +131,10 @@ type Props = {
   onSair: () => void;
   /** Só para testes: o serviço e os intervalos do chat (por padrão, a API real). */
   dependenciasChat?: DependenciasChat;
+  /** Só para testes: pânico e contatos de emergência (por padrão, a API e o armazenamento reais). */
+  dependenciasPanico?: DependenciasPanico;
+  dependenciasContatos?: DependenciasContatos;
+  abrirLink?: (url: string) => Promise<unknown>;
 };
 
 /**
@@ -137,11 +163,34 @@ function CentralDoMotorista({dependencias, aoMarcarLidas}: {dependencias?: Depen
 const FLUXOS_ATUALIZADOS: Fluxo[] = ['base', 'rota', 'ativa', 'pausada'];
 const INTERVALO_DE_ATUALIZACAO_MS = 30000;
 
-export function TelaMotorista({usuario, rota, onAtualizarRota, onAtualizar, onSair, dependenciasChat}: Props) {
+export function TelaMotorista({
+  usuario,
+  rota,
+  onAtualizarRota,
+  onAtualizar,
+  onSair,
+  dependenciasChat,
+  dependenciasPanico,
+  dependenciasContatos,
+  abrirLink = abrirNoSistema,
+}: Props) {
   const [aba, setAba] = useState<Aba>('Hoje');
   const [fluxo, setFluxo] = useState<Fluxo>('base');
   // Não lidas: consulta a cada 30 s (pausada na Central, que tem a sua consulta de 5 s e marca como lidas ao abrir).
   const naoLidas = useNaoLidasViewModel('motorista', aba !== 'Central', dependenciasChat);
+  // Pânico (US08.03) e contatos de emergência (US08.04). A posição é lida só no instante do disparo.
+  const posicaoStore = useStoreDaPosicao();
+  const contatos = useContatosViewModel(usuario.id, dependenciasContatos);
+  const panico = usePanicoViewModel({
+    usuarioId: usuario.id,
+    obterPosicao: () => {
+      const atual = posicaoStore.obter();
+      return atual ? {latitude: atual.latitude, longitude: atual.longitude} : null;
+    },
+    dependencias: dependenciasPanico,
+  });
+  const margemInferior = React.useContext(SafeAreaInsetsContext)?.bottom ?? 0;
+  const botaoDePanicoVisivel = (rota.status === 'Em andamento' || rota.status === 'Pausada') && !panico.painelAberto;
 
   // Atualização automática: a cada 30 s e ao voltar ao primeiro plano, só nas telas de acompanhamento.
   const atualizarRef = React.useRef(onAtualizar);
@@ -306,6 +355,10 @@ export function TelaMotorista({usuario, rota, onAtualizarRota, onAtualizar, onSa
   function telaDoFluxo() {
     if (fluxo === 'mapa') {
       return <TelaMapa rota={rota} onVoltar={() => setFluxo('rota')} />;
+    }
+
+    if (fluxo === 'contatos') {
+      return <TelaContatosEmergencia contatos={contatos} onVoltar={() => setFluxo('base')} abrirLink={abrirLink} />;
     }
 
     if (fluxo === 'viagens') {
@@ -777,7 +830,12 @@ export function TelaMotorista({usuario, rota, onAtualizarRota, onAtualizar, onSa
       return <CentralDoMotorista dependencias={dependenciasChat} aoMarcarLidas={naoLidas.atualizar} />;
     }
     if (aba === 'Perfil') {
-      return <PerfilUsuario usuario={usuario} onSair={onSair} onAbrirViagens={() => setFluxo('viagens')} />;
+      return <PerfilUsuario
+          usuario={usuario}
+          onSair={onSair}
+          onAbrirViagens={() => setFluxo('viagens')}
+          onAbrirContatos={() => setFluxo('contatos')}
+        />;
     }
     if (aba === 'Notificações') {
       return (
@@ -791,8 +849,36 @@ export function TelaMotorista({usuario, rota, onAtualizarRota, onAtualizar, onSa
   }
 
   const tela = telaDoFluxo();
+
+  // Botão de pânico e painel de emergência ficam por cima de qualquer tela enquanto a rota está ativa.
+  const sobreposicao = (comNavegacao: boolean) => (
+    <>
+      {botaoDePanicoVisivel ? (
+        <BotaoDePanico
+          onPress={panico.acionar}
+          pendentes={panico.pendentes}
+          margemInferior={(comNavegacao ? 96 : 24) + margemInferior}
+        />
+      ) : null}
+      {panico.painelAberto ? (
+        <PainelDoPanico
+          estado={panico.estado}
+          contatos={contatos.contatos}
+          aoCancelar={panico.cancelar}
+          aoFechar={panico.fechar}
+          aoLigar={abrirLink}
+        />
+      ) : null}
+    </>
+  );
+
   if (tela && FLUXOS_TELA_CHEIA.includes(fluxo)) {
-    return <TransicaoEntrada key={fluxo}>{tela}</TransicaoEntrada>;
+    return (
+      <View style={estilos.flex}>
+        <TransicaoEntrada key={fluxo}>{tela}</TransicaoEntrada>
+        {sobreposicao(false)}
+      </View>
+    );
   }
 
   const abaDestacada: Aba = tela ? 'Minha rota' : aba;
@@ -807,6 +893,7 @@ export function TelaMotorista({usuario, rota, onAtualizarRota, onAtualizar, onSa
         ativa={abaDestacada}
         onPress={trocarAba}
       />
+      {sobreposicao(true)}
     </View>
   );
 }

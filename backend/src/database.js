@@ -178,6 +178,34 @@ function criarRepositorio(caminhoBanco, {seedDemo = false} = {}) {
     );
     CREATE INDEX IF NOT EXISTS idx_mensagens_conversa ON mensagens (motorista_id, id);
 
+    -- Contatos de emergência do motorista (US08.04): no máximo 3 por motorista. O telefone fica só com dígitos.
+    CREATE TABLE IF NOT EXISTS contatos_emergencia (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      motorista_id TEXT NOT NULL,
+      nome TEXT NOT NULL,
+      telefone TEXT NOT NULL,
+      relacao TEXT,
+      criado_em INTEGER NOT NULL,
+      FOREIGN KEY (motorista_id) REFERENCES motoristas(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_contatos_motorista ON contatos_emergencia (motorista_id, id);
+
+    -- Alertas do botão de pânico (US08.03). O id_envio é gerado no app: repetir o envio (reenvio depois de ficar
+    -- sem rede) devolve o mesmo alerta, sem criar outro. Sem posição conhecida, latitude e longitude ficam nulas.
+    CREATE TABLE IF NOT EXISTS alertas_panico (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      motorista_id TEXT NOT NULL,
+      id_envio TEXT NOT NULL,
+      latitude REAL,
+      longitude REAL,
+      criado_em INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'aberto' CHECK (status IN ('aberto', 'atendido')),
+      atendido_em INTEGER,
+      UNIQUE (motorista_id, id_envio),
+      FOREIGN KEY (motorista_id) REFERENCES motoristas(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_alertas_status ON alertas_panico (status, criado_em);
+
     -- Comprovantes coletados sem rede e enviados depois (US06.04). Cada envio tem um id gerado no
     -- aparelho: repetir o mesmo id devolve o mesmo resultado, sem criar outro comprovante.
     CREATE TABLE IF NOT EXISTS envios_comprovante (
@@ -829,7 +857,9 @@ function criarRepositorio(caminhoBanco, {seedDemo = false} = {}) {
       autorId: linha.autor_id,
       autorPapel: linha.autor_papel,
       tipo: linha.tipo,
-      ...(linha.tipo === 'texto' ? {texto: linha.texto} : {latitude: linha.latitude, longitude: linha.longitude}),
+      ...(linha.tipo === 'texto'
+        ? {texto: linha.texto}
+        : {latitude: linha.latitude, longitude: linha.longitude, ...(linha.texto ? {texto: linha.texto} : {})}),
       criadoEm: linha.criado_em,
       lidaEm: linha.lida_em,
     };
@@ -886,6 +916,145 @@ function criarRepositorio(caminhoBanco, {seedDemo = false} = {}) {
         (a, b) =>
           (b.ultimaMensagem?.criadoEm ?? 0) - (a.ultimaMensagem?.criadoEm ?? 0) || a.nome.localeCompare(b.nome),
       );
+  }
+
+  const MAXIMO_DE_CONTATOS = 3;
+
+  function paraContato(linha) {
+    return {
+      id: linha.id,
+      nome: linha.nome,
+      telefone: linha.telefone,
+      relacao: linha.relacao,
+      criadoEm: linha.criado_em,
+    };
+  }
+
+  function listarContatos(motoristaId) {
+    return banco
+      .prepare('SELECT * FROM contatos_emergencia WHERE motorista_id = ? ORDER BY id')
+      .all(motoristaId)
+      .map(paraContato);
+  }
+
+  /** Devolve o contato criado, ou null se o motorista já tem o máximo de contatos. */
+  function adicionarContato(motoristaId, {nome, telefone, relacao}, criadoEm) {
+    banco.exec('BEGIN IMMEDIATE');
+    try {
+      const {n} = banco.prepare('SELECT COUNT(*) AS n FROM contatos_emergencia WHERE motorista_id = ?').get(motoristaId);
+      if (n >= MAXIMO_DE_CONTATOS) {
+        banco.exec('ROLLBACK');
+        return null;
+      }
+      const {lastInsertRowid} = banco
+        .prepare(
+          'INSERT INTO contatos_emergencia (motorista_id, nome, telefone, relacao, criado_em) VALUES (?, ?, ?, ?, ?)',
+        )
+        .run(motoristaId, nome, telefone, relacao ?? null, criadoEm);
+      banco.exec('COMMIT');
+      return paraContato(banco.prepare('SELECT * FROM contatos_emergencia WHERE id = ?').get(lastInsertRowid));
+    } catch (erro) {
+      banco.exec('ROLLBACK');
+      throw erro;
+    }
+  }
+
+  /** true se removeu; false se o contato não existe ou é de outro motorista. */
+  function removerContato(motoristaId, id) {
+    return banco.prepare('DELETE FROM contatos_emergencia WHERE id = ? AND motorista_id = ?').run(id, motoristaId).changes > 0;
+  }
+
+  function buscarUltimaPosicao(motoristaId) {
+    const linha = banco
+      .prepare('SELECT latitude, longitude FROM posicoes_motoristas WHERE motorista_id = ?')
+      .get(motoristaId);
+    return linha ? {latitude: linha.latitude, longitude: linha.longitude} : null;
+  }
+
+  function paraAlerta(linha) {
+    return {
+      id: linha.id,
+      motoristaId: linha.motorista_id,
+      nome: linha.nome,
+      latitude: linha.latitude,
+      longitude: linha.longitude,
+      criadoEm: linha.criado_em,
+      status: linha.status,
+      atendidoEm: linha.atendido_em,
+    };
+  }
+
+  function buscarAlerta(id) {
+    const linha = banco
+      .prepare(
+        'SELECT a.*, u.nome FROM alertas_panico a JOIN usuarios u ON u.id = a.motorista_id WHERE a.id = ?',
+      )
+      .get(id);
+    return linha ? paraAlerta(linha) : null;
+  }
+
+  /**
+   * Cria o alerta de pânico e, na mesma transação, a mensagem de localização "ALERTA DE PÂNICO" na conversa do
+   * motorista com o gestor. Repetir o mesmo id de envio devolve o alerta que já existe (criado: false).
+   */
+  function registrarAlertaPanico({motoristaId, idEnvio, latitude, longitude, criadoEm}) {
+    banco.exec('BEGIN IMMEDIATE');
+    try {
+      const existente = banco
+        .prepare('SELECT id FROM alertas_panico WHERE motorista_id = ? AND id_envio = ?')
+        .get(motoristaId, idEnvio);
+      if (existente) {
+        banco.exec('COMMIT');
+        return {alerta: buscarAlerta(existente.id), criado: false};
+      }
+      const {lastInsertRowid} = banco
+        .prepare(
+          'INSERT INTO alertas_panico (motorista_id, id_envio, latitude, longitude, criado_em) VALUES (?, ?, ?, ?, ?)',
+        )
+        .run(motoristaId, idEnvio, latitude ?? null, longitude ?? null, criadoEm);
+      const temPosicao = latitude !== null && latitude !== undefined && longitude !== null && longitude !== undefined;
+      banco
+        .prepare(`
+          INSERT INTO mensagens (motorista_id, autor_id, autor_papel, tipo, texto, latitude, longitude, criado_em)
+          VALUES (?, ?, 'motorista', ?, ?, ?, ?, ?)
+        `)
+        .run(
+          motoristaId,
+          motoristaId,
+          temPosicao ? 'localizacao' : 'texto',
+          temPosicao ? 'ALERTA DE PÂNICO' : 'ALERTA DE PÂNICO (sem posição conhecida)',
+          temPosicao ? latitude : null,
+          temPosicao ? longitude : null,
+          criadoEm,
+        );
+      banco.exec('COMMIT');
+      return {alerta: buscarAlerta(lastInsertRowid), criado: true};
+    } catch (erro) {
+      banco.exec('ROLLBACK');
+      throw erro;
+    }
+  }
+
+  const LIMITE_DE_ATENDIDOS = 20;
+
+  /** Abertos primeiro (o mais recente no topo), depois os últimos atendidos. */
+  function listarAlertas() {
+    const consulta = status => `
+      SELECT a.*, u.nome FROM alertas_panico a JOIN usuarios u ON u.id = a.motorista_id
+      WHERE a.status = '${status}' ORDER BY a.criado_em DESC, a.id DESC LIMIT ?
+    `;
+    return [
+      ...banco.prepare(consulta('aberto')).all(100),
+      ...banco.prepare(consulta('atendido')).all(LIMITE_DE_ATENDIDOS),
+    ].map(paraAlerta);
+  }
+
+  /** Marca como atendido (repetir não muda a hora). Devolve o alerta, ou null se não existe. */
+  function atenderAlerta(id, atendidoEm) {
+    banco
+      .prepare("UPDATE alertas_panico SET status = 'atendido', atendido_em = ? WHERE id = ? AND status = 'aberto'")
+      .run(atendidoEm, id);
+    return buscarAlerta(id);
   }
 
   function removerPosicao(motoristaId) {
@@ -956,6 +1125,13 @@ function criarRepositorio(caminhoBanco, {seedDemo = false} = {}) {
     inserirMensagem,
     listarMensagens,
     listarConversas,
+    listarContatos,
+    adicionarContato,
+    removerContato,
+    buscarUltimaPosicao,
+    registrarAlertaPanico,
+    listarAlertas,
+    atenderAlerta,
     contarNaoLidas,
     marcarMensagensLidas,
     removerPosicao,

@@ -166,3 +166,28 @@ export type ResumoDaConversa = {
 };
 
 export type ListaDeConversas = {conversas: ResumoDaConversa[]; totalNaoLidas: number};
+
+/** Contato de emergência do motorista (US08.04): no máximo 3. O telefone fica só com dígitos. */
+export type ContatoDeEmergencia = {
+  id: number;
+  nome: string;
+  telefone: string;
+  relacao: string | null;
+  criadoEm?: number;
+};
+
+export type NovoContatoDeEmergencia = {nome: string; telefone: string; relacao?: string};
+
+/** Alerta do botão de pânico (US08.03), como o gestor o recebe. Sem posição conhecida, latitude e longitude são nulas. */
+export type AlertaDePanico = {
+  id: number;
+  motoristaId: string;
+  nome: string;
+  latitude: number | null;
+  longitude: number | null;
+  criadoEm: number;
+  status: 'aberto' | 'atendido';
+  atendidoEm: number | null;
+};
+
+export type ListaDeAlertas = {alertas: AlertaDePanico[]; abertos: number};

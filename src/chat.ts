@@ -42,7 +42,7 @@ export function resumirMensagem(mensagem: MensagemDoChat | null) {
   if (!mensagem) {
     return 'Nenhuma mensagem ainda.';
   }
-  return mensagem.tipo === 'localizacao' ? 'Localização compartilhada' : (mensagem.texto ?? '');
+  return mensagem.tipo === 'localizacao' ? (mensagem.texto ?? 'Localização compartilhada') : (mensagem.texto ?? '');
 }
 
 /** Link `geo:` que abre qualquer app de mapas do aparelho no ponto. */

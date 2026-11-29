@@ -1,10 +1,14 @@
 import {API_URL} from '../configuracao';
 import {
+  AlertaDePanico,
+  ContatoDeEmergencia,
   ConversaAberta,
   Frota,
+  ListaDeAlertas,
   ListaDeConversas,
   MensagemDoChat,
   Motorista,
+  NovoContatoDeEmergencia,
   NovoMotorista,
   Rota,
   Sessao,
@@ -197,6 +201,46 @@ export function marcarMensagensLidas(motoristaId?: string) {
     method: 'POST',
     body: JSON.stringify(motoristaId ? {motoristaId} : {}),
   });
+}
+
+/** Dispara o alerta de pânico. O `idEnvio` torna o reenvio seguro: o servidor devolve o mesmo alerta, sem duplicar. */
+export type EnvioDePanico = {
+  idEnvio: string;
+  latitude: number | null;
+  longitude: number | null;
+  criadoEm: number;
+};
+
+export function dispararPanico(envio: EnvioDePanico) {
+  return requisicao<AlertaDePanico>('/panico', {
+    method: 'POST',
+    body: JSON.stringify({
+      idEnvio: envio.idEnvio,
+      criadoEm: envio.criadoEm,
+      ...(envio.latitude !== null && envio.longitude !== null ? {latitude: envio.latitude, longitude: envio.longitude} : {}),
+    }),
+  });
+}
+
+/** Só o gestor: alertas abertos primeiro e os últimos atendidos. */
+export function buscarAlertasDePanico() {
+  return requisicao<ListaDeAlertas>('/panico');
+}
+
+export function atenderAlertaDePanico(id: number) {
+  return requisicao<AlertaDePanico>(`/panico/${id}/atender`, {method: 'POST', body: '{}'});
+}
+
+export function buscarContatosDeEmergencia() {
+  return requisicao<{contatos: ContatoDeEmergencia[]}>('/contatos-emergencia');
+}
+
+export function adicionarContatoDeEmergencia(contato: NovoContatoDeEmergencia) {
+  return requisicao<ContatoDeEmergencia>('/contatos-emergencia', {method: 'POST', body: JSON.stringify(contato)});
+}
+
+export function removerContatoDeEmergencia(id: number) {
+  return requisicao<void>(`/contatos-emergencia/${id}`, {method: 'DELETE'});
 }
 
 /** O servidor responde? Usado para saber se já dá para sincronizar (a rede do aparelho pode estar ligada sem o servidor). */

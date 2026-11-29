@@ -3,6 +3,7 @@ import {AppState} from 'react-native';
 import {POLITICA_CHAT, validarTextoDaMensagem} from '../chat';
 import * as api from '../servicos/api';
 import {ConversaAberta, ListaDeConversas, MensagemDoChat} from '../tipos';
+import {useConsultaPeriodica} from './consultaPeriodica';
 
 export type ServicoChat = {
   buscarConversa: (motoristaId?: string, resumo?: boolean) => Promise<ConversaAberta>;
@@ -49,58 +50,6 @@ function mensagemDaFalha(falha: unknown, padrao: string) {
 
 /** 401: a sessão expirou e quem trata é a SessaoViewModel (a tela some). */
 const sessaoExpirou = (falha: unknown) => falha instanceof api.ErroApi && falha.status === 401;
-
-/** Repete `tarefa` a cada `intervaloMs` enquanto `ativo` e o app estiver em primeiro plano; roda uma vez ao ligar. */
-function useConsultaPeriodica(
-  tarefa: () => void,
-  intervaloMs: number,
-  ativo: boolean,
-  observarAppState: DependenciasChat['observarAppState'],
-) {
-  const tarefaRef = useRef(tarefa);
-  tarefaRef.current = tarefa;
-  // Em ref: quem injeta as dependências pode recriá-las a cada render sem reiniciar o temporizador.
-  const observarRef = useRef(observarAppState);
-  observarRef.current = observarAppState;
-
-  useEffect(() => {
-    if (!ativo) {
-      return undefined;
-    }
-    let naTela = true;
-    let temporizador: ReturnType<typeof setInterval> | null = null;
-    const rodar = () => tarefaRef.current();
-    const ligar = () => {
-      if (temporizador === null) {
-        temporizador = setInterval(rodar, intervaloMs);
-      }
-    };
-    const desligar = () => {
-      if (temporizador !== null) {
-        clearInterval(temporizador);
-        temporizador = null;
-      }
-    };
-    rodar();
-    ligar();
-    const deixarDeObservar = observarRef.current(emPrimeiroPlano => {
-      if (emPrimeiroPlano === naTela) {
-        return;
-      }
-      naTela = emPrimeiroPlano;
-      if (emPrimeiroPlano) {
-        rodar();
-        ligar();
-      } else {
-        desligar();
-      }
-    });
-    return () => {
-      desligar();
-      deixarDeObservar();
-    };
-  }, [ativo, intervaloMs]);
-}
 
 export type EstadoDoChat =
   | {tipo: 'carregando'}

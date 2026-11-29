@@ -223,6 +223,63 @@ function validarPosicaoCompartilhada(corpo, agora) {
   };
 }
 
+const TAMANHO_MAXIMO_DO_NOME_DO_CONTATO = 60;
+const TAMANHO_MAXIMO_DA_RELACAO = 30;
+
+/** Valida o corpo de POST /api/contatos-emergencia. O telefone vira só dígitos (10 ou 11). */
+function validarContatoDeEmergencia(corpo) {
+  if (corpo === null || typeof corpo !== 'object' || Array.isArray(corpo)) {
+    return {erro: 'Informe o contato.'};
+  }
+  const nome = typeof corpo.nome === 'string' ? corpo.nome.trim() : '';
+  if (nome.length < 1 || nome.length > TAMANHO_MAXIMO_DO_NOME_DO_CONTATO) {
+    return {erro: `Informe o nome do contato (1 a ${TAMANHO_MAXIMO_DO_NOME_DO_CONTATO} caracteres).`};
+  }
+  const telefone = typeof corpo.telefone === 'string' ? corpo.telefone.replace(/\D/g, '') : '';
+  if (telefone.length !== 10 && telefone.length !== 11) {
+    return {erro: 'Informe o telefone com DDD (10 ou 11 dígitos).'};
+  }
+  let relacao = null;
+  if (corpo.relacao !== undefined && corpo.relacao !== null) {
+    if (typeof corpo.relacao !== 'string') {
+      return {erro: 'A relação deve ser um texto.'};
+    }
+    relacao = corpo.relacao.trim() === '' ? null : corpo.relacao.trim();
+    if (relacao !== null && relacao.length > TAMANHO_MAXIMO_DA_RELACAO) {
+      return {erro: `A relação deve ter no máximo ${TAMANHO_MAXIMO_DA_RELACAO} caracteres.`};
+    }
+  }
+  return {contato: {nome, telefone, relacao}};
+}
+
+/** Valida o corpo de POST /api/panico. Sem coordenadas o servidor usa a última posição conhecida do motorista. */
+function validarAlertaDePanico(corpo, agora) {
+  if (corpo === null || typeof corpo !== 'object' || Array.isArray(corpo)) {
+    return {erro: 'Informe o alerta.'};
+  }
+  const idEnvio = typeof corpo.idEnvio === 'string' ? corpo.idEnvio.trim() : '';
+  if (idEnvio.length < 1 || idEnvio.length > 100) {
+    return {erro: 'Informe o identificador do envio (idEnvio).'};
+  }
+  const temLatitude = corpo.latitude !== undefined && corpo.latitude !== null;
+  const temLongitude = corpo.longitude !== undefined && corpo.longitude !== null;
+  if (temLatitude !== temLongitude || (temLatitude && !posicaoValida(corpo))) {
+    return {erro: 'Informe a posição com latitude e longitude válidas.'};
+  }
+  // A hora do disparo vem do aparelho (o envio pode acontecer bem depois, sem rede); fora de um intervalo
+  // razoável vale a hora do servidor.
+  const noIntervalo =
+    Number.isFinite(corpo.criadoEm) && corpo.criadoEm >= agora - 24 * 60 * 60 * 1000 && corpo.criadoEm <= agora + 5 * 60 * 1000;
+  return {
+    alerta: {
+      idEnvio,
+      latitude: temLatitude ? corpo.latitude : null,
+      longitude: temLongitude ? corpo.longitude : null,
+      criadoEm: noIntervalo ? corpo.criadoEm : agora,
+    },
+  };
+}
+
 const TAMANHO_MAXIMO_DA_MENSAGEM = 500;
 
 /** Valida o corpo de POST /api/chat. Devolve {erro} ou {mensagem: {tipo, texto | latitude, longitude}}. */
@@ -663,6 +720,72 @@ function criarServidor({
         return;
       }
 
+      // US08.04 — contatos de emergência do motorista (no máximo 3).
+      const contatoEncontrado = url.pathname.match(/^\/api\/contatos-emergencia\/([^/]+)$/);
+      if (url.pathname === '/api/contatos-emergencia' || contatoEncontrado) {
+        const usuario = exigirUsuario(requisicao, ['motorista']);
+        if (url.pathname === '/api/contatos-emergencia' && requisicao.method === 'GET') {
+          responder(resposta, 200, {contatos: repositorio.listarContatos(usuario.id)});
+          return;
+        }
+        if (url.pathname === '/api/contatos-emergencia' && requisicao.method === 'POST') {
+          const {erro: erroContato, contato} = validarContatoDeEmergencia(await lerJson(requisicao));
+          if (erroContato) {
+            throw erroHttp(400, erroContato);
+          }
+          const criado = repositorio.adicionarContato(usuario.id, contato, agora());
+          if (!criado) {
+            throw erroHttp(409, 'Você já tem 3 contatos de emergência. Remova um para adicionar outro.');
+          }
+          responder(resposta, 201, criado);
+          return;
+        }
+        if (contatoEncontrado && requisicao.method === 'DELETE') {
+          const id = Number(decodificar(contatoEncontrado[1]));
+          if (!Number.isInteger(id) || id < 1 || !repositorio.removerContato(usuario.id, id)) {
+            throw erroHttp(404, 'Contato não encontrado.');
+          }
+          responder(resposta, 204, {});
+          return;
+        }
+      }
+
+      // US08.03 — botão de pânico: o motorista dispara, o gestor vê os alertas abertos e marca como atendido.
+      const atenderEncontrado = url.pathname.match(/^\/api\/panico\/([^/]+)\/atender$/);
+      if (url.pathname === '/api/panico' || atenderEncontrado) {
+        if (url.pathname === '/api/panico' && requisicao.method === 'POST') {
+          const usuario = exigirUsuario(requisicao, ['motorista']);
+          const {erro: erroAlerta, alerta} = validarAlertaDePanico(await lerJson(requisicao), agora());
+          if (erroAlerta) {
+            throw erroHttp(400, erroAlerta);
+          }
+          if (alerta.latitude === null) {
+            const ultima = repositorio.buscarUltimaPosicao(usuario.id);
+            alerta.latitude = ultima?.latitude ?? null;
+            alerta.longitude = ultima?.longitude ?? null;
+          }
+          const {alerta: registrado, criado} = repositorio.registrarAlertaPanico({motoristaId: usuario.id, ...alerta});
+          responder(resposta, criado ? 201 : 200, registrado);
+          return;
+        }
+        if (url.pathname === '/api/panico' && requisicao.method === 'GET') {
+          exigirUsuario(requisicao, ['gestor']);
+          const alertas = repositorio.listarAlertas();
+          responder(resposta, 200, {alertas, abertos: alertas.filter(item => item.status === 'aberto').length});
+          return;
+        }
+        if (atenderEncontrado && requisicao.method === 'POST') {
+          exigirUsuario(requisicao, ['gestor']);
+          const id = Number(decodificar(atenderEncontrado[1]));
+          const atendido = Number.isInteger(id) && id >= 1 ? repositorio.atenderAlerta(id, agora()) : null;
+          if (!atendido) {
+            throw erroHttp(404, 'Alerta não encontrado.');
+          }
+          responder(resposta, 200, atendido);
+          return;
+        }
+      }
+
       // US08.01/US08.02 — chat entre o gestor e cada motorista (uma conversa por motorista).
       if (url.pathname === '/api/chat' || url.pathname === '/api/chat/lidas') {
         const usuario = exigirUsuario(requisicao, ['motorista', 'gestor']);
@@ -960,4 +1083,11 @@ if (require.main === module) {
   process.on('SIGTERM', encerrar);
 }
 
-module.exports = {criarServidor, validarRota, validarCadastroMotorista, validarMensagemDoChat};
+module.exports = {
+  criarServidor,
+  validarRota,
+  validarCadastroMotorista,
+  validarMensagemDoChat,
+  validarContatoDeEmergencia,
+  validarAlertaDePanico,
+};
