@@ -41,6 +41,8 @@ export type ContatosViewModel = {
   podeAdicionar: boolean;
   alterando: boolean;
   recarregar: () => Promise<void>;
+  /** "Apagar meus dados": esquece a lista em memória (e cancela consultas em andamento). O servidor não é tocado. */
+  descartarCopia: () => void;
   adicionar: (contato: NovoContatoDeEmergencia) => Promise<ResultadoDaAlteracao>;
   remover: (id: number) => Promise<ResultadoDaAlteracao>;
 };
@@ -85,7 +87,10 @@ export function useContatosViewModel(
       if (vivo.current && minha === consulta.current) {
         setEstado({tipo: 'pronto', contatos, local: false, falhaRecente: null});
       }
-      await guardar(contatos);
+      // Se a lista foi descartada no meio da consulta, não recria a cópia no aparelho.
+      if (minha === consulta.current) {
+        await guardar(contatos);
+      }
     } catch (falha) {
       if (!vivo.current || minha !== consulta.current) {
         return;
@@ -124,6 +129,11 @@ export function useContatosViewModel(
       vivo.current = false;
     };
   }, [armazenamento, usuarioId, recarregar]);
+
+  const descartarCopia = useCallback(() => {
+    consulta.current += 1;
+    setEstado({tipo: 'erro', mensagem: 'A cópia dos contatos foi apagada deste aparelho. Conecte-se para carregá-los de novo.'});
+  }, []);
 
   const contatos = useMemo(() => (estado.tipo === 'pronto' ? estado.contatos : []), [estado]);
 
@@ -181,6 +191,7 @@ export function useContatosViewModel(
     podeAdicionar: contatos.length < POLITICA_PANICO.maximoDeContatos,
     alterando,
     recarregar,
+    descartarCopia,
     adicionar,
     remover,
   };

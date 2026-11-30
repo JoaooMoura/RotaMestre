@@ -202,6 +202,7 @@ export function TelaMotorista({
     dependencias: dependenciasApagar,
     acoes: [
       {nome: 'rota e mapa baixados', executar: dadosOffline.apagarTudo},
+      {nome: 'contatos de emergência (em memória)', executar: contatos.descartarCopia},
       {nome: 'alertas de pânico não enviados', executar: panico.descartarPendentes},
       {nome: 'tamanho do texto', executar: preferencias.restaurarPadrao},
     ],

@@ -67,7 +67,7 @@ function criarServicoAutenticacao({repositorio, segredo, validade = '12h'}) {
     }
 
     const usuario = repositorio.buscarUsuario(dados.sub);
-    return usuario ? {usuario} : {erro: 'Autenticação inválida.'};
+    return usuario ? {usuario, expiraEm: dados.exp ? dados.exp * 1000 : null} : {erro: 'Autenticação inválida.'};
   }
 
   return {entrar, verificar};

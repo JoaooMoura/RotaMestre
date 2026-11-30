@@ -69,9 +69,10 @@ O gestor cadastra rotas com paradas (coletas e entregas) e as atribui a um motor
 
 ### Chat
 
-- Uma conversa por motorista com o gestor: texto de 1 a 500 caracteres e envio da **localização** (com "Abrir no mapa").
-- Atualização por consulta periódica (5 s com a conversa aberta, 30 s para o contador), só com o app em primeiro plano.
-- Sem fotos no chat.
+- Uma conversa por motorista com o gestor: texto de 1 a 500 caracteres, envio da **localização** (com "Abrir no mapa") e **foto**.
+- **Tempo real por WebSocket** (`ws` no backend, `wss://` em produção; `backend/src/chatTempoReal.js`, `src/servicos/socketChat.ts`). A conversa aberta conecta em `/api/chat/ws`; a primeira mensagem do cliente é `{tipo:'auth', token}` (o token não vai na URL) e uma conexão sem autenticação válida em 5 s é fechada. O servidor entrega a mensagem nova e o evento de leitura na hora, só ao motorista dono da conversa e aos gestores conectados. Enviar e carregar o histórico continuam sendo as rotas REST; o socket só entrega. Ping a cada 25 s derruba conexão morta.
+- No app: o indicador "Conectado em tempo real" / "Reconectando…" (texto + ícone, anunciado pelo leitor de tela) mostra o estado. Se o socket cai, o app tenta de novo com espera crescente (1, 2, 4… até 30 s) e **volta à consulta de reserva (5 s)** até reconectar; ao reconectar faz uma consulta para recuperar o que passou. O socket é fechado em segundo plano e ao sair da conversa. O contador de não lidas continua por consulta (30 s).
+- **Foto:** câmera ou galeria, comprimida no aparelho (JPEG, até 1024 px de lado, qualidade ~0,7, no máximo 400 KB), com pré-visualização "Confirmar envio"/"Cancelar"; toque na foto no balão para ampliar. Bloqueada acima de 8 km/h, como a digitação. O servidor valida o tipo (JPEG, 400) e o tamanho (413), guarda a imagem em coluna própria e a serve em `GET /api/chat/imagem/:id` só ao motorista dono e aos gestores; a listagem de mensagens não carrega os bytes.
 
 ### Pânico
 
@@ -211,7 +212,8 @@ Com `ROTAMESTRE_SEED_DEMO=1` (já ligado no `render.yaml`) o backend cria:
 - **OSRM e OpenFreeMap são públicos, sem garantia:** podem ficar lentos, indisponíveis ou mudar as regras. O OSRM público pede no máximo 1 requisição por segundo e uso não comercial; o app mostra mensagem clara quando o cálculo de rota falha.
 - **Pânico sem e-mail nem SMS:** o alerta aparece para o gestor dentro do app (e só enquanto o app dele consulta a API, a cada 10 s, em primeiro plano). Os contatos de emergência servem para ligar; nenhuma mensagem é enviada a eles.
 - **Sem notificações push:** o motorista só vê a programação nova ao abrir o app ou pela atualização em segundo plano.
-- **Sem fotos no chat.**
+- **Chat em tempo real depende de o socket conectar:** atrás de proxy que bloqueie WebSocket o app cai na consulta de reserva (5 s). O token é conferido só ao conectar e a conexão cai quando ele vence. No plano gratuito do Render o serviço dorme, então o primeiro socket depois da pausa demora (o app reconecta sozinho). Não há notificação push: sem a conversa aberta o selo só atualiza a cada 30 s.
+- **Fotos do chat:** só JPEG de até 400 KB por mensagem e sem legenda; a imagem fica no banco do servidor (efêmero no Render gratuito). A tela do gestor mostra as fotos, mas a ampliação é simples (sem zoom por gesto).
 - **TalkBack real não foi testado:** a acessibilidade foi conferida por testes automatizados e por uma varredura da árvore de acessibilidade em algumas telas (Hoje, Central e Perfil), não com o leitor de tela ligado.
 - **Simulador de GPS só em debug:** um APK de release não traz o painel.
 - Só Android. Uma conta de gestor não rastreia localização.
@@ -282,7 +284,7 @@ Legenda: **Implementado**, **Parcial** (faz parte do pedido) ou **Simulado** (a 
 | US | Situação | Onde |
 | :--- | :--- | :--- |
 | US08.01 Mensagens de texto com a central | Implementado | `src/chat.ts`, `src/viewmodels/ChatViewModel.ts`, `src/telas/TelaChat.tsx`, `GET/POST /api/chat` |
-| US08.02 Fotos e localização no chat | **Parcial**: só localização (sem fotos) | `src/telas/TelaChat.tsx`, `backend/src/database.js` (`mensagens`) |
+| US08.02 Fotos e localização no chat | Implementado, em tempo real por WebSocket | `src/telas/TelaChat.tsx`, `src/servicos/socketChat.ts`, `src/servicos/fotoDoChat.ts`, `backend/src/chatTempoReal.js`, `GET /api/chat/imagem/:id` |
 | US08.03 Botão de pânico | Implementado (alerta no app, sem e-mail/SMS) | `src/panico.ts`, `src/viewmodels/PanicoViewModel.ts`, `src/componentesPanico.tsx`, `src/viewmodels/AlertasDePanicoViewModel.ts`, `POST/GET /api/panico` |
 | US08.04 Contatos de emergência | Implementado (para ligar; sem e-mail) | `src/viewmodels/ContatosViewModel.ts`, `src/telas/TelaContatosEmergencia.tsx`, `/api/contatos-emergencia` |
 

@@ -173,7 +173,17 @@ export function salvarRota(rota: Rota) {
 
 export type NovaMensagem =
   | {tipo: 'texto'; texto: string}
-  | {tipo: 'localizacao'; latitude: number; longitude: number};
+  | {tipo: 'localizacao'; latitude: number; longitude: number}
+  /** `imagem`: data URI JPEG (até 400 KB, já comprimida pelo app). */
+  | {tipo: 'foto'; imagem: string};
+
+/** Fonte da imagem de uma mensagem de foto: o servidor só entrega com o token, por isso o cabeçalho. */
+export function fonteDaImagemDoChat(mensagemId: number): {uri: string; headers: Record<string, string>} {
+  return {
+    uri: `${API_URL}/chat/imagem/${mensagemId}`,
+    headers: tokenAtual ? {Authorization: `Bearer ${tokenAtual}`} : {},
+  };
+}
 
 /** Conversa do chat. O motorista só tem a própria (sem id); o gestor informa o motorista. `resumo`: só a contagem. */
 export function buscarConversa(motoristaId?: string, resumo = false) {

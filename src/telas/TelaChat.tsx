@@ -1,10 +1,11 @@
 import React, {useContext, useEffect, useRef, useState} from 'react';
-import {ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, View} from 'react-native';
+import {ActivityIndicator, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View} from 'react-native';
 import {Text} from '../texto';
 import {MaterialDesignIcons} from '../icone';
 import {SafeAreaInsetsContext} from 'react-native-safe-area-context';
 import {descreverCoordenadas, formatarHoraDaMensagem, linkDoMapa, POLITICA_CHAT} from '../chat';
-import {BotaoPrincipal, Cabecalho} from '../componentes';
+import {BotaoContornado, BotaoPrincipal, Cabecalho} from '../componentes';
+import {fonteDaImagemDoChat} from '../servicos/api';
 import {abrirNoSistema} from '../panico';
 import {AvisoDeRestricao, CampoDeTexto} from '../componentesLocalizacao';
 import {cores} from '../estilos';
@@ -29,7 +30,19 @@ type Props = {
   abrirLink?: (url: string) => Promise<unknown>;
 };
 
-function Balao({mensagem, propria, agora, aoAbrirMapa}: {mensagem: MensagemDoChat; propria: boolean; agora: number; aoAbrirMapa: () => void}) {
+function Balao({
+  mensagem,
+  propria,
+  agora,
+  aoAbrirMapa,
+  aoAmpliar,
+}: {
+  mensagem: MensagemDoChat;
+  propria: boolean;
+  agora: number;
+  aoAbrirMapa: () => void;
+  aoAmpliar: () => void;
+}) {
   const hora = formatarHoraDaMensagem(mensagem.criadoEm, agora);
   const lida = propria && mensagem.lidaEm !== null;
   // Alerta do botão de pânico (US08.03): destaque em vermelho, com ícone e texto, para os dois lados da conversa.
@@ -39,7 +52,15 @@ function Balao({mensagem, propria, agora, aoAbrirMapa}: {mensagem: MensagemDoCha
   return (
     <View style={[e.linha, propria && e.linhaPropria]}>
       <View style={[e.balao, panico ? e.balaoPanico : propria ? e.balaoPropria : e.balaoRecebida]}>
-        {mensagem.tipo === 'texto' ? (
+        {mensagem.tipo === 'foto' ? (
+          <Pressable
+            accessibilityRole="imagebutton"
+            accessibilityLabel={`Foto enviada ${propria ? 'por você' : papelDoAutor(mensagem)}. Toque para ampliar`}
+            onPress={aoAmpliar}
+            style={e.fotoAlvo}>
+            <Image source={fonteDaImagemDoChat(mensagem.id)} style={e.fotoMiniatura} resizeMode="cover" accessibilityIgnoresInvertColors />
+          </Pressable>
+        ) : mensagem.tipo === 'texto' ? (
           <View style={e.localizacaoLinha}>
             {panico ? <MaterialDesignIcons name="alert-octagon" size={24} color={cores.erro} /> : null}
             <Text style={[e.texto, corTexto, panico && e.textoNegrito]}>{mensagem.texto}</Text>
@@ -77,9 +98,33 @@ function Balao({mensagem, propria, agora, aoAbrirMapa}: {mensagem: MensagemDoCha
   );
 }
 
+const papelDoAutor = (mensagem: MensagemDoChat) => (mensagem.autorPapel === 'gestor' ? 'pelo gestor' : 'pelo motorista');
+
+/** Estado da conexão em tempo real: texto e ícone (não só cor), anunciado pelo leitor de tela quando muda. */
+function IndicadorDeConexao({conexao}: {conexao: 'conectado' | 'reconectando'}) {
+  const conectado = conexao === 'conectado';
+  const rotulo = conectado ? 'Conectado em tempo real' : 'Reconectando…';
+  return (
+    <View
+      style={e.conexao}
+      accessible
+      accessibilityRole="text"
+      accessibilityLabel={rotulo}
+      accessibilityLiveRegion="polite">
+      <MaterialDesignIcons
+        name={conectado ? 'lightning-bolt' : 'sync'}
+        size={16}
+        color={conectado ? cores.sucesso : cores.acentoTexto}
+      />
+      <Text style={[e.conexaoTexto, conectado ? e.conexaoConectado : e.conexaoReconectando]}>{rotulo}</Text>
+    </View>
+  );
+}
+
 /**
- * Conversa entre o gestor e um motorista (US08.01/US08.02): texto de até 500 caracteres e localização. A lógica
- * (consulta a cada 5 s, envio, não lidas) está no ChatViewModel; aqui só se desenha o estado.
+ * Conversa entre o gestor e um motorista (US08.01/US08.02): texto de até 500 caracteres, localização e foto, em tempo
+ * real por WebSocket (com consulta de reserva a cada 5 s se o socket cair). A lógica (conexão, envio, foto, não lidas)
+ * está no ChatViewModel; aqui só se desenha o estado.
  */
 export function TelaChat({
   papel,
@@ -96,6 +141,8 @@ export function TelaChat({
   const vm = useChatViewModel({motoristaId, papel, aoMarcarLidas, dependencias});
   const [texto, setTexto] = useState('');
   const [avisoLocal, setAvisoLocal] = useState<string | null>(null);
+  const [escolhendoFoto, setEscolhendoFoto] = useState(false);
+  const [fotoAmpliada, setFotoAmpliada] = useState<MensagemDoChat | null>(null);
   const rolagem = useRef<{scrollToEnd: (opcoes?: {animated?: boolean}) => void} | null>(null);
   const agora = (dependencias?.agora ?? Date.now)();
   // Tela cheia (gestor): o rodapé não pode ficar sob a barra de gestos do sistema. Como aba, a navegação já cuida disso.
@@ -170,6 +217,7 @@ export function TelaChat({
             propria={mensagem.autorPapel === papel}
             agora={agora}
             aoAbrirMapa={() => abrirMapa(mensagem)}
+            aoAmpliar={() => setFotoAmpliada(mensagem)}
           />
         ))}
       </ScrollView>
@@ -189,6 +237,7 @@ export function TelaChat({
           <Text style={e.avisoTexto}>{aviso}</Text>
         </View>
       ) : null}
+      {vm.conexao !== 'desligado' ? <IndicadorDeConexao conexao={vm.conexao} /> : null}
       {corpo()}
       <View style={[e.rodape, onVoltar ? {paddingBottom: 12 + margemInferior} : null]}>
         <AvisoDeRestricao restrito={restrito} />
@@ -238,6 +287,50 @@ export function TelaChat({
             {texto.length}/{POLITICA_CHAT.tamanhoMaximoDaMensagem}
           </Text>
         ) : null}
+        {vm.erroDeFoto ? (
+          <View style={[e.aviso, e.avisoDeEnvio]} accessibilityRole="alert" accessibilityLiveRegion="polite">
+            <MaterialDesignIcons name="alert-circle-outline" size={20} color={cores.erro} />
+            <Text style={e.avisoTexto}>{vm.erroDeFoto}</Text>
+          </View>
+        ) : null}
+        {/* Foto (câmera ou galeria): bloqueada com o veículo em movimento, como a digitação (US05.06). */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Enviar foto"
+          accessibilityHint={restrito ? 'Indisponível com o veículo em movimento' : 'Escolher entre câmera e galeria'}
+          accessibilityState={{disabled: restrito || vm.enviando, expanded: escolhendoFoto}}
+          disabled={restrito || vm.enviando}
+          onPress={() => setEscolhendoFoto(atual => !atual)}
+          style={[e.localizacaoBotao, (restrito || vm.enviando) && e.localizacaoBotaoDesabilitado]}>
+          <MaterialDesignIcons name="camera-outline" size={24} color={restrito ? cores.textoApoio : cores.primaria} />
+          <Text style={[e.localizacaoBotaoTexto, restrito && e.localizacaoBotaoTextoDesabilitado]}>Enviar foto</Text>
+        </Pressable>
+        {escolhendoFoto && !restrito ? (
+          <View style={e.opcoesDeFoto}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Tirar foto com a câmera"
+              onPress={() => {
+                setEscolhendoFoto(false);
+                vm.escolherFoto('camera');
+              }}
+              style={e.opcaoDeFoto}>
+              <MaterialDesignIcons name="camera" size={24} color={cores.primaria} />
+              <Text style={e.localizacaoBotaoTexto}>Câmera</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Escolher foto da galeria"
+              onPress={() => {
+                setEscolhendoFoto(false);
+                vm.escolherFoto('galeria');
+              }}
+              style={e.opcaoDeFoto}>
+              <MaterialDesignIcons name="image-multiple-outline" size={24} color={cores.primaria} />
+              <Text style={e.localizacaoBotaoTexto}>Galeria</Text>
+            </Pressable>
+          </View>
+        ) : null}
         {podeEnviarLocalizacao ? (
           <>
             <Pressable
@@ -260,6 +353,55 @@ export function TelaChat({
           </>
         ) : null}
       </View>
+
+      {/* Pré-visualização: a foto só sai depois de "Confirmar envio". */}
+      <Modal visible={vm.fotoPendente !== null} animationType="fade" transparent onRequestClose={vm.cancelarFoto}>
+        <View style={e.modalFundo}>
+          <View style={e.modalCartao} accessibilityViewIsModal>
+            <Text style={e.modalTitulo} accessibilityRole="header">Enviar esta foto?</Text>
+            {vm.fotoPendente ? (
+              <Image
+                source={{uri: vm.fotoPendente}}
+                style={e.fotoPrevia}
+                resizeMode="contain"
+                accessibilityLabel="Pré-visualização da foto escolhida"
+                accessibilityIgnoresInvertColors
+              />
+            ) : null}
+            {vm.erroDeEnvio ? (
+              <View style={[e.aviso, e.avisoDeEnvio]} accessibilityRole="alert" accessibilityLiveRegion="polite">
+                <MaterialDesignIcons name="cloud-off-outline" size={20} color={cores.erro} />
+                <Text style={e.avisoTexto}>{vm.erroDeEnvio}</Text>
+              </View>
+            ) : null}
+            <BotaoPrincipal titulo={vm.enviando ? 'Enviando…' : 'Confirmar envio'} desabilitado={vm.enviando || restrito} onPress={vm.confirmarFoto} />
+            <BotaoContornado titulo="Cancelar" desabilitado={vm.enviando} onPress={vm.cancelarFoto} />
+          </View>
+        </View>
+      </Modal>
+
+      {/* Foto ampliada: toque em qualquer lugar ou em "Fechar foto" para voltar. */}
+      <Modal visible={fotoAmpliada !== null} animationType="fade" onRequestClose={() => setFotoAmpliada(null)}>
+        <View style={e.ampliadaFundo} accessibilityViewIsModal>
+          {fotoAmpliada ? (
+            <Pressable
+              style={e.ampliadaToque}
+              accessibilityRole="imagebutton"
+              accessibilityLabel="Foto ampliada. Toque para fechar"
+              onPress={() => setFotoAmpliada(null)}>
+              <Image
+                source={fonteDaImagemDoChat(fotoAmpliada.id)}
+                style={e.ampliadaImagem}
+                resizeMode="contain"
+                accessibilityIgnoresInvertColors
+              />
+            </Pressable>
+          ) : null}
+          <Pressable accessibilityRole="button" accessibilityLabel="Fechar foto" onPress={() => setFotoAmpliada(null)} style={e.ampliadaFechar}>
+            <MaterialDesignIcons name="close" size={28} color="#FFFFFF" />
+          </Pressable>
+        </View>
+      </Modal>
     </KeyboardAvoidingView>
   );
 }

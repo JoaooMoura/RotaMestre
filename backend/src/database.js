@@ -162,18 +162,21 @@ function criarRepositorio(caminhoBanco, {seedDemo = false} = {}) {
       FOREIGN KEY (motorista_id) REFERENCES motoristas(id) ON DELETE CASCADE
     );
 
-    -- Chat entre o gestor e cada motorista (US08.01/US08.02): uma conversa por motorista. Só texto e localização.
+    -- Chat entre o gestor e cada motorista (US08.01/US08.02): uma conversa por motorista. Texto, localização e foto (JPEG
+    -- na coluna imagem; a listagem nunca lê essa coluna).
     CREATE TABLE IF NOT EXISTS mensagens (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       motorista_id TEXT NOT NULL,
       autor_id TEXT NOT NULL,
       autor_papel TEXT NOT NULL CHECK (autor_papel IN ('motorista', 'gestor')),
-      tipo TEXT NOT NULL CHECK (tipo IN ('texto', 'localizacao')),
+      tipo TEXT NOT NULL CHECK (tipo IN ('texto', 'localizacao', 'foto')),
       texto TEXT,
       latitude REAL,
       longitude REAL,
       criado_em INTEGER NOT NULL,
       lida_em INTEGER,
+      imagem BLOB,
+      imagem_tipo TEXT,
       FOREIGN KEY (motorista_id) REFERENCES motoristas(id) ON DELETE CASCADE
     );
     CREATE INDEX IF NOT EXISTS idx_mensagens_conversa ON mensagens (motorista_id, id);
@@ -256,6 +259,42 @@ function criarRepositorio(caminhoBanco, {seedDemo = false} = {}) {
   adicionarColunaSeFaltar('paradas', 'latitude', 'REAL');
   adicionarColunaSeFaltar('paradas', 'longitude', 'REAL');
   adicionarColunaSeFaltar('trajetos', 'manobras');
+
+  // Chat com foto: bancos antigos têm CHECK (tipo IN ('texto','localizacao')) e não têm as colunas da imagem.
+  // O SQLite não altera CHECK, então a tabela é refeita (sem tabelas que dependam dela) preservando as mensagens.
+  const sqlDasMensagens = banco.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'mensagens'").get()?.sql ?? '';
+  if (!sqlDasMensagens.includes("'foto'")) {
+    banco.exec('BEGIN');
+    try {
+      banco.exec(`
+        CREATE TABLE mensagens_nova (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          motorista_id TEXT NOT NULL,
+          autor_id TEXT NOT NULL,
+          autor_papel TEXT NOT NULL CHECK (autor_papel IN ('motorista', 'gestor')),
+          tipo TEXT NOT NULL CHECK (tipo IN ('texto', 'localizacao', 'foto')),
+          texto TEXT,
+          latitude REAL,
+          longitude REAL,
+          criado_em INTEGER NOT NULL,
+          lida_em INTEGER,
+          imagem BLOB,
+          imagem_tipo TEXT,
+          FOREIGN KEY (motorista_id) REFERENCES motoristas(id) ON DELETE CASCADE
+        );
+        INSERT INTO mensagens_nova (id, motorista_id, autor_id, autor_papel, tipo, texto, latitude, longitude, criado_em, lida_em)
+          SELECT id, motorista_id, autor_id, autor_papel, tipo, texto, latitude, longitude, criado_em, lida_em FROM mensagens;
+        DROP TABLE mensagens;
+        ALTER TABLE mensagens_nova RENAME TO mensagens;
+        CREATE INDEX IF NOT EXISTS idx_mensagens_conversa ON mensagens (motorista_id, id);
+      `);
+      banco.exec('COMMIT');
+    } catch (erro) {
+      banco.exec('ROLLBACK');
+      throw erro;
+    }
+  }
+
   ['telefone', 'cnh_numero', 'cnh_categoria', 'cnh_validade'].forEach(coluna =>
     adicionarColunaSeFaltar('motoristas', coluna),
   );
@@ -849,6 +888,9 @@ function criarRepositorio(caminhoBanco, {seedDemo = false} = {}) {
   }
 
   const LIMITE_DE_MENSAGENS = 200;
+  /** Todas as colunas menos os bytes da imagem: listagens e eventos nunca carregam a foto. */
+  const COLUNAS_DA_MENSAGEM =
+    'id, motorista_id, autor_id, autor_papel, tipo, texto, latitude, longitude, criado_em, lida_em';
 
   function paraMensagem(linha) {
     return {
@@ -859,26 +901,51 @@ function criarRepositorio(caminhoBanco, {seedDemo = false} = {}) {
       tipo: linha.tipo,
       ...(linha.tipo === 'texto'
         ? {texto: linha.texto}
-        : {latitude: linha.latitude, longitude: linha.longitude, ...(linha.texto ? {texto: linha.texto} : {})}),
+        : linha.tipo === 'foto'
+          ? {}
+          : {latitude: linha.latitude, longitude: linha.longitude, ...(linha.texto ? {texto: linha.texto} : {})}),
       criadoEm: linha.criado_em,
       lidaEm: linha.lida_em,
     };
   }
 
-  function inserirMensagem({motoristaId, autorId, autorPapel, tipo, texto, latitude, longitude, criadoEm}) {
+  function inserirMensagem({motoristaId, autorId, autorPapel, tipo, texto, latitude, longitude, imagem, imagemTipo, criadoEm}) {
     const {lastInsertRowid} = banco
       .prepare(`
-        INSERT INTO mensagens (motorista_id, autor_id, autor_papel, tipo, texto, latitude, longitude, criado_em)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO mensagens (motorista_id, autor_id, autor_papel, tipo, texto, latitude, longitude, criado_em, imagem, imagem_tipo)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `)
-      .run(motoristaId, autorId, autorPapel, tipo, texto ?? null, latitude ?? null, longitude ?? null, criadoEm);
-    return paraMensagem(banco.prepare('SELECT * FROM mensagens WHERE id = ?').get(lastInsertRowid));
+      .run(
+        motoristaId,
+        autorId,
+        autorPapel,
+        tipo,
+        texto ?? null,
+        latitude ?? null,
+        longitude ?? null,
+        criadoEm,
+        imagem ?? null,
+        imagemTipo ?? null,
+      );
+    return paraMensagem(
+      banco.prepare(`SELECT ${COLUNAS_DA_MENSAGEM} FROM mensagens WHERE id = ?`).get(lastInsertRowid),
+    );
+  }
+
+  /** Os bytes da foto de uma mensagem (só aqui eles são lidos), ou null se a mensagem não existe ou não é foto. */
+  function buscarImagemDaMensagem(id) {
+    const linha = banco
+      .prepare("SELECT motorista_id, imagem, imagem_tipo FROM mensagens WHERE id = ? AND tipo = 'foto'")
+      .get(id);
+    return linha?.imagem ? {motoristaId: linha.motorista_id, tipo: linha.imagem_tipo, bytes: linha.imagem} : null;
   }
 
   /** As últimas mensagens da conversa, da mais antiga para a mais nova. */
   function listarMensagens(motoristaId) {
     return banco
-      .prepare('SELECT * FROM (SELECT * FROM mensagens WHERE motorista_id = ? ORDER BY id DESC LIMIT ?) ORDER BY id')
+      .prepare(
+        `SELECT * FROM (SELECT ${COLUNAS_DA_MENSAGEM} FROM mensagens WHERE motorista_id = ? ORDER BY id DESC LIMIT ?) ORDER BY id`,
+      )
       .all(motoristaId, LIMITE_DE_MENSAGENS)
       .map(paraMensagem);
   }
@@ -903,7 +970,7 @@ function criarRepositorio(caminhoBanco, {seedDemo = false} = {}) {
     return listarMotoristas()
       .map(motorista => {
         const ultima = banco
-          .prepare('SELECT * FROM mensagens WHERE motorista_id = ? ORDER BY id DESC LIMIT 1')
+          .prepare(`SELECT ${COLUNAS_DA_MENSAGEM} FROM mensagens WHERE motorista_id = ? ORDER BY id DESC LIMIT 1`)
           .get(motorista.id);
         return {
           motoristaId: motorista.id,
@@ -1013,7 +1080,7 @@ function criarRepositorio(caminhoBanco, {seedDemo = false} = {}) {
         )
         .run(motoristaId, idEnvio, latitude ?? null, longitude ?? null, criadoEm);
       const temPosicao = latitude !== null && latitude !== undefined && longitude !== null && longitude !== undefined;
-      banco
+      const {lastInsertRowid: idDaMensagem} = banco
         .prepare(`
           INSERT INTO mensagens (motorista_id, autor_id, autor_papel, tipo, texto, latitude, longitude, criado_em)
           VALUES (?, ?, 'motorista', ?, ?, ?, ?, ?)
@@ -1028,7 +1095,13 @@ function criarRepositorio(caminhoBanco, {seedDemo = false} = {}) {
           criadoEm,
         );
       banco.exec('COMMIT');
-      return {alerta: buscarAlerta(lastInsertRowid), criado: true};
+      return {
+        alerta: buscarAlerta(lastInsertRowid),
+        criado: true,
+        mensagem: paraMensagem(
+          banco.prepare(`SELECT ${COLUNAS_DA_MENSAGEM} FROM mensagens WHERE id = ?`).get(idDaMensagem),
+        ),
+      };
     } catch (erro) {
       banco.exec('ROLLBACK');
       throw erro;
@@ -1124,6 +1197,7 @@ function criarRepositorio(caminhoBanco, {seedDemo = false} = {}) {
     registrarPosicao,
     inserirMensagem,
     listarMensagens,
+    buscarImagemDaMensagem,
     listarConversas,
     listarContatos,
     adicionarContato,

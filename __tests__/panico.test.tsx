@@ -426,6 +426,23 @@ describe('useContatosViewModel e TelaContatosEmergencia', () => {
     expect(result.current.contatos).toHaveLength(1);
   });
 
+  test('descartarCopia (Apagar meus dados): a lista some da memória e uma consulta em andamento não recria a cópia', async () => {
+    const memoria = criarArmazenamento({contatos: [contato({nome: 'Ana'})]});
+    const {servico} = criarServico([contato({nome: 'Ana'})]);
+    const {result} = await renderHook(() => useContatosViewModel('M1', {servico, armazenamento: memoria.armazenamento}));
+    await act(async () => {});
+    expect(result.current.contatos).toHaveLength(1);
+
+    await act(async () => result.current.descartarCopia());
+    expect(result.current.contatos).toEqual([]);
+    expect(result.current.estado).toMatchObject({tipo: 'erro', mensagem: expect.stringMatching(/apagada deste aparelho/)});
+
+    // Com o servidor fora do ar a lista não volta sozinha.
+    servico.listar.mockRejectedValue(new ErroApi('x', SEM_CONEXAO));
+    await act(async () => result.current.recarregar());
+    expect(result.current.contatos).toEqual([]);
+  });
+
   test('sem conexão e sem cópia: erro com mensagem clara', async () => {
     const memoria = criarArmazenamento();
     const {servico} = criarServico();

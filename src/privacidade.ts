@@ -44,9 +44,9 @@ export const DADOS_DO_MOTORISTA: DadoGuardado[] = [
   },
   {
     id: 'chat',
-    titulo: 'Mensagens do chat com o gestor',
-    onde: 'No servidor. O aparelho não guarda o histórico da conversa.',
-    para: 'Você e o gestor conversarem e trocarem localizações.',
+    titulo: 'Mensagens, localizações e fotos do chat com o gestor',
+    onde: 'No servidor. O aparelho não guarda o histórico da conversa (as fotos são só exibidas, não salvas).',
+    para: 'Você e o gestor conversarem e trocarem localizações e fotos.',
   },
   {
     id: 'panico',
@@ -83,7 +83,7 @@ export const DADOS_DO_GESTOR: DadoGuardado[] = [
   },
   {
     id: 'chat',
-    titulo: 'Mensagens do chat e alertas de pânico',
+    titulo: 'Mensagens e fotos do chat e alertas de pânico',
     onde: 'No servidor. O aparelho não guarda o histórico.',
     para: 'Conversar com os motoristas e atender emergências.',
   },

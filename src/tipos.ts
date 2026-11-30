@@ -148,7 +148,7 @@ export type MensagemDoChat = {
   motoristaId: string;
   autorId: string;
   autorPapel: 'motorista' | 'gestor';
-  tipo: 'texto' | 'localizacao';
+  tipo: 'texto' | 'localizacao' | 'foto';
   texto?: string;
   latitude?: number;
   longitude?: number;

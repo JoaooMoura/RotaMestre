@@ -13,6 +13,7 @@ const {criarRepositorio} = require('./database');
 const V = require('./validacao');
 const {criarServicoRoteamento, hashDosPontos} = require('./roteamento');
 const {carregarLimites, criarIndiceDeLimites} = require('./limites');
+const {criarChatTempoReal} = require('./chatTempoReal');
 
 const TIPOS_PARADA = new Set(['Coleta', 'Entrega']);
 const STATUS_PARADA = new Set([
@@ -281,6 +282,30 @@ function validarAlertaDePanico(corpo, agora) {
 }
 
 const TAMANHO_MAXIMO_DA_MENSAGEM = 500;
+/** Foto do chat: o app comprime (JPEG, até 1024 px) antes de enviar; o servidor só confere tipo e tamanho. */
+const FOTO_DO_CHAT_MAX_BYTES = 400 * 1024;
+const FOTO_DO_CHAT_DATA_URI = /^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/;
+
+/** Valida a foto (data URI JPEG). Devolve {erro, status} (400 tipo inválido, 413 grande demais) ou {imagem: Buffer}. */
+function validarFotoDoChat(imagem) {
+  const corresponde = typeof imagem === 'string' ? FOTO_DO_CHAT_DATA_URI.exec(imagem) : null;
+  if (!corresponde) {
+    return {erro: 'Envie a foto como imagem JPEG (data:image/jpeg;base64,...).', status: 400};
+  }
+  const base64 = corresponde[1];
+  if (base64.length % 4 !== 0) {
+    return {erro: 'A foto está corrompida.', status: 400};
+  }
+  const preenchimento = base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0;
+  if ((base64.length / 4) * 3 - preenchimento > FOTO_DO_CHAT_MAX_BYTES) {
+    return {erro: `A foto deve ter no máximo ${FOTO_DO_CHAT_MAX_BYTES / 1024} KB.`, status: 413};
+  }
+  const bytes = Buffer.from(base64, 'base64');
+  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) {
+    return {erro: 'O arquivo enviado não é uma imagem JPEG válida.', status: 400};
+  }
+  return {imagem: bytes};
+}
 
 /** Valida o corpo de POST /api/chat. Devolve {erro} ou {mensagem: {tipo, texto | latitude, longitude}}. */
 function validarMensagemDoChat(corpo) {
@@ -288,6 +313,10 @@ function validarMensagemDoChat(corpo) {
     return {erro: 'Informe a mensagem.'};
   }
   const tipo = corpo.tipo ?? 'texto';
+  if (tipo === 'foto') {
+    const {erro, status, imagem} = validarFotoDoChat(corpo.imagem);
+    return erro ? {erro, status} : {mensagem: {tipo, imagem, imagemTipo: 'image/jpeg'}};
+  }
   if (tipo === 'localizacao') {
     if (!posicaoValida(corpo)) {
       return {erro: 'Informe a localização (latitude e longitude válidas).'};
@@ -295,7 +324,7 @@ function validarMensagemDoChat(corpo) {
     return {mensagem: {tipo, latitude: corpo.latitude, longitude: corpo.longitude}};
   }
   if (tipo !== 'texto') {
-    return {erro: 'Tipo de mensagem inválido. Use "texto" ou "localizacao".'};
+    return {erro: 'Tipo de mensagem inválido. Use "texto", "localizacao" ou "foto".'};
   }
   if (typeof corpo.texto !== 'string' || corpo.texto.trim().length === 0) {
     return {erro: 'Escreva a mensagem.'};
@@ -538,6 +567,8 @@ function criarServidor({
   servicoRoteamento = criarServicoRoteamento({urlOsrm, intervaloMinimoMs: intervaloOsrmMs}),
   servicoLimites = criarIndiceDeLimites([]),
   agora = Date.now,
+  tempoParaAutenticarSocketMs = 5000,
+  intervaloPingSocketMs = 25000,
 }) {
   validarSegredoJwt(segredoJwt);
   validarValidadeToken(validadeToken);
@@ -557,6 +588,16 @@ function criarServidor({
       throw erroHttp(403, 'Acesso não permitido para este perfil.');
     }
     return usuario;
+  }
+
+  let tempoReal;
+  /** Avisa em tempo real (WebSocket) quem participa da conversa; a falha daqui nunca afeta a resposta REST. */
+  function publicar(motoristaId, evento) {
+    try {
+      tempoReal?.publicar(motoristaId, evento);
+    } catch {
+      // O histórico continua disponível por REST.
+    }
   }
 
   const servidor = http.createServer(async (requisicao, resposta) => {
@@ -764,7 +805,13 @@ function criarServidor({
             alerta.latitude = ultima?.latitude ?? null;
             alerta.longitude = ultima?.longitude ?? null;
           }
-          const {alerta: registrado, criado} = repositorio.registrarAlertaPanico({motoristaId: usuario.id, ...alerta});
+          const {alerta: registrado, criado, mensagem} = repositorio.registrarAlertaPanico({
+            motoristaId: usuario.id,
+            ...alerta,
+          });
+          if (criado && mensagem) {
+            publicar(usuario.id, {tipo: 'mensagem', mensagem});
+          }
           responder(resposta, criado ? 201 : 200, registrado);
           return;
         }
@@ -787,6 +834,31 @@ function criarServidor({
       }
 
       // US08.01/US08.02 — chat entre o gestor e cada motorista (uma conversa por motorista).
+      const imagemDoChat = url.pathname.match(/^\/api\/chat\/imagem\/([^/]+)$/);
+      if (imagemDoChat && requisicao.method === 'GET') {
+        const usuario = exigirUsuario(requisicao, ['motorista', 'gestor']);
+        const idTexto = decodificar(imagemDoChat[1]);
+        const id = /^\d{1,15}$/.test(idTexto) ? Number(idTexto) : null;
+        if (id === null || id < 1) {
+          throw erroHttp(400, 'Identificador da imagem inválido.');
+        }
+        const foto = repositorio.buscarImagemDaMensagem(id);
+        if (!foto) {
+          throw erroHttp(404, 'Imagem não encontrada.');
+        }
+        if (usuario.papel === 'motorista' && foto.motoristaId !== usuario.id) {
+          throw erroHttp(403, 'Motorista só acessa as imagens da própria conversa.');
+        }
+        resposta.writeHead(200, {
+          'Content-Type': foto.tipo,
+          'Content-Length': foto.bytes.length,
+          'Cache-Control': 'private, max-age=86400',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        resposta.end(foto.bytes);
+        return;
+      }
+
       if (url.pathname === '/api/chat' || url.pathname === '/api/chat/lidas') {
         const usuario = exigirUsuario(requisicao, ['motorista', 'gestor']);
         // O motorista só enxerga a própria conversa; o gestor escolhe o motorista.
@@ -829,22 +901,20 @@ function criarServidor({
 
         if (url.pathname === '/api/chat' && requisicao.method === 'POST') {
           const corpo = await lerJson(requisicao);
-          const {erro: erroMensagem, mensagem} = validarMensagemDoChat(corpo);
+          const {erro: erroMensagem, status: statusDoErro, mensagem} = validarMensagemDoChat(corpo);
           if (erroMensagem) {
-            throw erroHttp(400, erroMensagem);
+            throw erroHttp(statusDoErro ?? 400, erroMensagem);
           }
           const motoristaId = resolverMotorista(corpo.motoristaId);
-          responder(
-            resposta,
-            201,
-            repositorio.inserirMensagem({
-              ...mensagem,
-              motoristaId,
-              autorId: usuario.id,
-              autorPapel: usuario.papel,
-              criadoEm: agora(),
-            }),
-          );
+          const criada = repositorio.inserirMensagem({
+            ...mensagem,
+            motoristaId,
+            autorId: usuario.id,
+            autorPapel: usuario.papel,
+            criadoEm: agora(),
+          });
+          publicar(motoristaId, {tipo: 'mensagem', mensagem: criada});
+          responder(resposta, 201, criada);
           return;
         }
 
@@ -852,7 +922,12 @@ function criarServidor({
           const corpo = await lerJson(requisicao);
           const idInformado = corpo !== null && typeof corpo === 'object' ? corpo.motoristaId : undefined;
           const motoristaId = resolverMotorista(idInformado);
-          responder(resposta, 200, {marcadas: repositorio.marcarMensagensLidas(motoristaId, usuario.papel, agora())});
+          const lidaEm = agora();
+          const marcadas = repositorio.marcarMensagensLidas(motoristaId, usuario.papel, lidaEm);
+          if (marcadas > 0) {
+            publicar(motoristaId, {tipo: 'lidas', motoristaId, leitorPapel: usuario.papel, lidaEm, marcadas});
+          }
+          responder(resposta, 200, {marcadas});
           return;
         }
       }
@@ -1029,8 +1104,22 @@ function criarServidor({
     }
   });
 
+  tempoReal = criarChatTempoReal({
+    servidor,
+    verificarToken: token => autenticacao.verificar(`Bearer ${token}`),
+    tempoParaAutenticarMs: tempoParaAutenticarSocketMs,
+    intervaloPingMs: intervaloPingSocketMs,
+  });
+  // Conexões WebSocket abertas seguram o server.close(): fechá-las antes deixa o encerramento (e os testes) limpo.
+  const fecharServidor = servidor.close.bind(servidor);
+  servidor.close = chamarAoFechar => {
+    tempoReal.encerrar();
+    return fecharServidor(chamarAoFechar);
+  };
+
   return {
     servidor,
+    tempoReal,
     fechar: () => repositorio.fechar(),
   };
 }

@@ -7,6 +7,10 @@ export const POLITICA_CHAT = {
   conversaMs: 5000,
   /** Contador de não lidas: consulta a cada 30 s (só em primeiro plano). */
   contadorMs: 30000,
+  /** Foto: JPEG de no máximo 1024 px de lado, qualidade ~0,7 e até 400 KB (o servidor confere). */
+  fotoMaxBytes: 400 * 1024,
+  fotoLadoMaximo: 1024,
+  fotoQualidade: 0.7,
 } as const;
 
 /** Mensagem de texto válida: 1 a 500 caracteres depois de tirar os espaços das pontas. Devolve o erro, ou null. */
@@ -41,6 +45,9 @@ export const descreverCoordenadas = (latitude: number, longitude: number) =>
 export function resumirMensagem(mensagem: MensagemDoChat | null) {
   if (!mensagem) {
     return 'Nenhuma mensagem ainda.';
+  }
+  if (mensagem.tipo === 'foto') {
+    return 'Foto';
   }
   return mensagem.tipo === 'localizacao' ? (mensagem.texto ?? 'Localização compartilhada') : (mensagem.texto ?? '');
 }
