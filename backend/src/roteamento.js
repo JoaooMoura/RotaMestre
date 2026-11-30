@@ -102,10 +102,8 @@ function criarServicoRoteamento({
     }
   }
 
-  async function consultarOsrm(pontos) {
-    const coordenadas = pontos.map(({latitude, longitude}) => `${longitude},${latitude}`).join(';');
-    const url = `${base}/route/v1/driving/${coordenadas}?overview=full&geometries=geojson&steps=true`;
-
+  /** Pedido ao OSRM com espaçamento, tradução de falhas (503/422) e corpo JSON; a validação do conteúdo é de quem chama. */
+  async function pedirOsrm(url) {
     await esperarVaga();
     let resposta;
     try {
@@ -127,6 +125,16 @@ function criarServicoRoteamento({
     if (corpo?.code === 'NoSegment') {
       throw erroServico(422, 'Alguma parada está longe de qualquer via mapeada.');
     }
+    return {resposta, corpo};
+  }
+
+  function paraTexto(pontos) {
+    return pontos.map(({latitude, longitude}) => `${longitude},${latitude}`).join(';');
+  }
+
+  async function consultarOsrm(pontos) {
+    const url = `${base}/route/v1/driving/${paraTexto(pontos)}?overview=full&geometries=geojson&steps=true`;
+    const {resposta, corpo} = await pedirOsrm(url);
     const respostaCompleta =
       resposta.ok &&
       corpo?.code === 'Ok' &&
@@ -137,6 +145,40 @@ function criarServicoRoteamento({
       throw erroServico(502, 'O serviço de rotas devolveu uma resposta inesperada.');
     }
     return corpo;
+  }
+
+  /** Distância e duração totais de percorrer os pontos na ordem dada (sem geometria nem manobras). */
+  async function consultarRota(pontos) {
+    const url = `${base}/route/v1/driving/${paraTexto(pontos)}?overview=false&steps=false`;
+    const {resposta, corpo} = await pedirOsrm(url);
+    const rota = corpo?.routes?.[0];
+    if (!resposta.ok || corpo?.code !== 'Ok' || !Number.isFinite(rota?.distance) || !Number.isFinite(rota?.duration)) {
+      throw erroServico(502, 'O serviço de rotas devolveu uma resposta inesperada.');
+    }
+    return {distanciaM: Math.round(rota.distance), duracaoS: Math.round(rota.duration)};
+  }
+
+  /**
+   * Serviço trip do OSRM (caixeiro-viajante): ordena os pontos pelo menor caminho, mantendo o primeiro como origem
+   * e sem voltar a ele. Devolve `ordem` (índices dos pontos de entrada na sequência otimizada) e os totais.
+   */
+  async function otimizarTrip(pontos) {
+    const url = `${base}/trip/v1/driving/${paraTexto(pontos)}?source=first&roundtrip=false&geometries=geojson&overview=false`;
+    const {resposta, corpo} = await pedirOsrm(url);
+    const viagem = corpo?.trips?.[0];
+    const posicoes = Array.isArray(corpo?.waypoints) ? corpo.waypoints.map(ponto => ponto?.waypoint_index) : [];
+    const ehPermutacao =
+      posicoes.length === pontos.length &&
+      new Set(posicoes).size === pontos.length &&
+      posicoes.every(posicao => Number.isInteger(posicao) && posicao >= 0 && posicao < pontos.length);
+    if (!resposta.ok || corpo?.code !== 'Ok' || !ehPermutacao || !Number.isFinite(viagem?.distance) || !Number.isFinite(viagem?.duration)) {
+      throw erroServico(502, 'O serviço de rotas devolveu uma resposta inesperada.');
+    }
+    const ordem = [];
+    posicoes.forEach((posicao, indice) => {
+      ordem[posicao] = indice;
+    });
+    return {ordem, distanciaM: Math.round(viagem.distance), duracaoS: Math.round(viagem.duration)};
   }
 
   async function calcularTrajeto(pontos) {
@@ -162,7 +204,7 @@ function criarServicoRoteamento({
     };
   }
 
-  return {calcularTrajeto};
+  return {calcularTrajeto, consultarRota, otimizarTrip};
 }
 
 module.exports = {criarServicoRoteamento, extrairManobras, hashDosPontos, DISTANCIA_MAXIMA_ENCAIXE_M};

@@ -21,13 +21,17 @@ import {
 import {cores, estilos} from '../estilos';
 import {estilosChat} from '../estilosChat';
 import {primeiroNome} from '../nomes';
-import {Motorista, Parada, Rota, TipoParada, Usuario} from '../tipos';
+import {CandidatoDeEndereco, Motorista, Parada, Rota, TipoParada, Usuario} from '../tipos';
 import {DependenciasChat, useNaoLidasViewModel} from '../viewmodels/ChatViewModel';
 import {TelaChat} from './TelaChat';
 import {TelaPrivacidade} from './TelaPrivacidade';
 import {DependenciasDeApagar, useApagarDadosViewModel} from '../viewmodels/ApagarDadosViewModel';
 import {usePreferencias} from '../viewmodels/PreferenciasViewModel';
 import {FaixaDePanico} from '../componentesPanico';
+import {anunciar} from '../acessibilidade';
+import {AvisoDeParada, BuscaDeEndereco, CorrecaoDeEndereco, PreviaDoEnderecoNoMapa, ResumoDaOtimizacao} from '../componentesRoteirizacao';
+import {aplicarOrdem, enderecoDoCandidato, temLocalizacao} from '../roteirizacao';
+import {ServicoRoteirizacao, useBuscaDeEndereco, useOtimizacao} from '../viewmodels/RoteirizacaoViewModel';
 import {AlertaDePanico} from '../tipos';
 import {DependenciasAlertas, useAlertasDePanicoViewModel} from '../viewmodels/AlertasDePanicoViewModel';
 import {TelaFrota} from './TelaFrota';
@@ -79,6 +83,8 @@ type Props = {
   /** Só para testes: o serviço e o intervalo da consulta de alertas de pânico (por padrão, a API real). */
   dependenciasAlertas?: DependenciasAlertas;
   dependenciasApagar?: DependenciasDeApagar;
+  /** Só para testes: a busca de endereços e a otimização (por padrão, a API real). */
+  servicoRoteirizacao?: ServicoRoteirizacao;
 }
 
 export function TelaGestorSprint({
@@ -91,6 +97,7 @@ export function TelaGestorSprint({
   dependenciasChat,
   dependenciasAlertas,
   dependenciasApagar,
+  servicoRoteirizacao,
 }: Props) {
   const [aba, setAba] = useState<Aba>('Início');
   const [fluxo, setFluxo] = useState<Fluxo>('base');
@@ -105,6 +112,12 @@ export function TelaGestorSprint({
   const [paradas, setParadas] = useState<Parada[]>([]);
   const [motoristaId, setMotoristaId] = useState(rota.motoristaId);
   const [conversaCom, setConversaCom] = useState<Motorista | null>(null);
+  // Roteirização: sugestões de endereço (escolher o candidato fixa as coordenadas) e otimização da ordem.
+  const [escolhido, setEscolhido] = useState<CandidatoDeEndereco | null>(null);
+  const [naoLocalizadas, setNaoLocalizadas] = useState<string[]>([]);
+  const [corrigindoId, setCorrigindoId] = useState<string | null>(null);
+  const busca = useBuscaDeEndereco(servicoRoteirizacao);
+  const otimizacao = useOtimizacao(servicoRoteirizacao);
   // Privacidade e dados (US12): para o gestor, o que há no aparelho são só as preferências.
   const preferencias = usePreferencias();
   const apagarDados = useApagarDadosViewModel({
@@ -194,17 +207,89 @@ export function TelaGestorSprint({
         janela: janela.trim() || 'Sem janela definida',
         observacao: observacao.trim(),
         status: 'Pendente',
+        // Sem sugestão escolhida, o servidor (ou "Otimizar ordem") localiza o endereço digitado.
+        ...(escolhido ? {latitude: escolhido.latitude, longitude: escolhido.longitude} : {}),
       },
     ]);
     setDestinatario('');
     setEndereco('');
     setObservacao('');
+    setEscolhido(null);
+    busca.limpar();
   }
 
   function abrirCriacao() {
     setParadas([]);
     setMotoristaId('');
+    setEscolhido(null);
+    setNaoLocalizadas([]);
+    busca.limpar();
+    otimizacao.encerrar();
     setFluxo('criar');
+  }
+
+  function digitarEndereco(texto: string) {
+    setEndereco(texto);
+    // Mudou o texto: as coordenadas da sugestão escolhida já não valem para este endereço.
+    if (escolhido && texto !== enderecoDoCandidato(escolhido)) {
+      setEscolhido(null);
+    }
+  }
+
+  function escolherCandidato(candidato: CandidatoDeEndereco) {
+    setEscolhido(candidato);
+    setEndereco(enderecoDoCandidato(candidato));
+    anunciar(`Endereço escolhido: ${candidato.rotulo}`);
+  }
+
+  function aceitarOtimizacao() {
+    if (otimizacao.estado.tipo !== 'pronto') {
+      return;
+    }
+    const {paradas: localizadas, resultado, naoLocalizadas: faltam} = otimizacao.estado;
+    setParadas(aplicarOrdem(localizadas, resultado));
+    setNaoLocalizadas(faltam);
+    otimizacao.encerrar();
+  }
+
+  function descartarOtimizacao() {
+    if (otimizacao.estado.tipo !== 'pronto') {
+      return;
+    }
+    // Descartar a nova ordem mantém a ordem atual, mas guarda os endereços que já foram localizados.
+    setParadas(otimizacao.estado.paradas);
+    setNaoLocalizadas(otimizacao.estado.naoLocalizadas);
+    otimizacao.encerrar();
+  }
+
+  /** Devolve a parada ao formulário para o gestor corrigir o endereço e escolher outra sugestão. */
+  function corrigirEnderecoDaParada(parada: Parada) {
+    setParadas(atuais => atuais.filter(item => item.id !== parada.id));
+    setNaoLocalizadas(atuais => atuais.filter(id => id !== parada.id));
+    setTipo(parada.tipo);
+    setDestinatario(parada.destinatario);
+    setEndereco(parada.endereco);
+    setJanela(parada.janela === 'Sem janela definida' ? '' : parada.janela);
+    setObservacao(parada.observacao);
+    setEscolhido(null);
+    busca.limpar();
+    otimizacao.encerrar();
+    setFluxo('criar');
+  }
+
+  async function escolherEnderecoDaParadaSalva(parada: Parada, candidato: CandidatoDeEndereco) {
+    const salva = await onAtualizarRota({
+      ...rota,
+      paradas: rota.paradas.map(item =>
+        item.id === parada.id
+          ? {...item, endereco: enderecoDoCandidato(candidato), latitude: candidato.latitude, longitude: candidato.longitude}
+          : item,
+      ),
+    });
+    if (salva) {
+      setCorrigindoId(null);
+      anunciar('Endereço da parada atualizado');
+    }
   }
 
   async function salvarAtribuicao() {
@@ -374,11 +459,18 @@ export function TelaGestorSprint({
           rotulo="Endereço"
           icone="map-marker-outline"
           value={endereco}
-          onChangeText={setEndereco}
+          onChangeText={digitarEndereco}
           placeholder="Endereço completo"
           maxLength={200}
           erro={erroEndereco}
         />
+        <BuscaDeEndereco
+          estado={busca.estado}
+          escolhido={escolhido}
+          aoBuscar={() => busca.buscar(endereco)}
+          aoEscolher={escolherCandidato}
+        />
+        {escolhido ? <PreviaDoEnderecoNoMapa candidato={escolhido} /> : null}
         <Campo
           rotulo="Janela de atendimento"
           icone="clock-time-four-outline"
@@ -440,16 +532,22 @@ export function TelaGestorSprint({
         }>
         <Text style={estilos.secaoRotulo}>Sequência ({paradas.length} paradas)</Text>
         {listaDeParadas(paradas)}
+        {paradas
+          .filter(parada => naoLocalizadas.includes(parada.id))
+          .map(parada => (
+            <AvisoDeParada
+              key={parada.id}
+              texto={`Endereço não localizado: ${parada.destinatario}. Fica fora da otimização.`}
+              acao={{rotulo: 'Corrigir endereço', aoPressionar: () => corrigirEnderecoDaParada(parada)}}
+            />
+          ))}
         <BotaoContornado
           titulo="Otimizar ordem"
           icone="sort-variant"
-          onPress={() => {
-            setParadas(atuais =>
-              [...atuais].sort((a, b) => a.endereco.localeCompare(b.endereco)),
-            );
-            Alert.alert('Ordem otimizada', 'As paradas foram reorganizadas para a demonstração.');
-          }}
+          desabilitado={otimizacao.estado.tipo === 'carregando'}
+          onPress={() => otimizacao.otimizar(paradas)}
         />
+        <ResumoDaOtimizacao estado={otimizacao.estado} aoAceitar={aceitarOtimizacao} aoDescartar={descartarOtimizacao} />
         <BotaoPrincipal titulo="Escolher motorista" onPress={() => setFluxo('atribuir')} />
       </LayoutFaixa>
     );
@@ -549,6 +647,25 @@ export function TelaGestorSprint({
 
         <Text style={[estilos.secaoRotulo, estilos.secaoRotuloAfastado]}>Paradas</Text>
         {listaDeParadas(rota.paradas, true)}
+        {rota.paradas
+          .filter(parada => !temLocalizacao(parada))
+          .map(parada =>
+            corrigindoId === parada.id ? (
+              <CorrecaoDeEndereco
+                key={parada.id}
+                parada={parada}
+                servico={servicoRoteirizacao}
+                aoEscolher={candidato => escolherEnderecoDaParadaSalva(parada, candidato)}
+                aoCancelar={() => setCorrigindoId(null)}
+              />
+            ) : (
+              <AvisoDeParada
+                key={parada.id}
+                texto={`Endereço não localizado: ${parada.destinatario}. A parada não aparece no mapa.`}
+                acao={{rotulo: 'Escolher endereço', aoPressionar: () => setCorrigindoId(parada.id)}}
+              />
+            ),
+          )}
 
         <BotaoContornado
           titulo="Reatribuir motorista"

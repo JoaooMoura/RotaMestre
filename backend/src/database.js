@@ -238,6 +238,13 @@ function criarRepositorio(caminhoBanco, {seedDemo = false} = {}) {
       recebido_em INTEGER NOT NULL
     );
 
+    -- Cache da geocodificação: endereço normalizado -> candidatos (JSON). Lista vazia = "não encontrado" (cache curto).
+    CREATE TABLE IF NOT EXISTS geocodificacoes (
+      chave TEXT PRIMARY KEY,
+      candidatos TEXT NOT NULL,
+      criado_em INTEGER NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS trajetos (
       rota_id TEXT PRIMARY KEY,
       hash TEXT NOT NULL,
@@ -688,6 +695,27 @@ function criarRepositorio(caminhoBanco, {seedDemo = false} = {}) {
     ROTA_INICIAL.paradas.forEach(parada =>
       completarCoordenadas.run(parada.latitude, parada.longitude, ROTA_INICIAL.id, parada.id),
     );
+  }
+
+  function buscarGeocodificacao(chave) {
+    const linha = banco.prepare('SELECT candidatos, criado_em FROM geocodificacoes WHERE chave = ?').get(chave);
+    if (!linha) {
+      return null;
+    }
+    try {
+      return {candidatos: JSON.parse(linha.candidatos), criadoEm: linha.criado_em};
+    } catch {
+      return null;
+    }
+  }
+
+  function salvarGeocodificacao(chave, candidatos, criadoEm) {
+    banco
+      .prepare(`
+        INSERT INTO geocodificacoes (chave, candidatos, criado_em) VALUES (?, ?, ?)
+        ON CONFLICT(chave) DO UPDATE SET candidatos = excluded.candidatos, criado_em = excluded.criado_em
+      `)
+      .run(chave, JSON.stringify(candidatos), criadoEm);
   }
 
   function buscarTrajeto(rotaId) {
@@ -1192,6 +1220,8 @@ function criarRepositorio(caminhoBanco, {seedDemo = false} = {}) {
     buscarRota: buscarRotaAtualPorId,
     buscarRotaAtual,
     buscarTrajeto,
+    buscarGeocodificacao,
+    salvarGeocodificacao,
     buscarUsuario,
     registrarComprovanteEnviado,
     registrarPosicao,

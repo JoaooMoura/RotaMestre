@@ -12,6 +12,8 @@ const {
 const {criarRepositorio} = require('./database');
 const V = require('./validacao');
 const {criarServicoRoteamento, hashDosPontos} = require('./roteamento');
+const {criarServicoGeocodificacao} = require('./geocodificacao');
+const {criarServicoOtimizacao} = require('./otimizacao');
 const {carregarLimites, criarIndiceDeLimites} = require('./limites');
 const {criarChatTempoReal} = require('./chatTempoReal');
 
@@ -565,6 +567,14 @@ function criarServidor({
   urlOsrm = 'http://127.0.0.1:5000',
   intervaloOsrmMs = 0,
   servicoRoteamento = criarServicoRoteamento({urlOsrm, intervaloMinimoMs: intervaloOsrmMs}),
+  servicoOtimizacao = criarServicoOtimizacao({servicoRoteamento}),
+  // Geocodificação (Nominatim/Photon) usa a internet: só existe quando injetada ou pedida com `geocodificacaoRede`
+  // (o `npm start` pede). Sem ela, /api/geocodificar responde 503 e o salvamento não tenta localizar endereços.
+  servicoGeocodificacao = null,
+  geocodificacaoRede = false,
+  intervaloGeocodificacaoMs = 1100,
+  urlNominatim,
+  urlPhoton,
   servicoLimites = criarIndiceDeLimites([]),
   agora = Date.now,
   tempoParaAutenticarSocketMs = 5000,
@@ -573,6 +583,62 @@ function criarServidor({
   validarSegredoJwt(segredoJwt);
   validarValidadeToken(validadeToken);
   const repositorio = criarRepositorio(caminhoBanco, {seedDemo});
+  const geocodificador =
+    servicoGeocodificacao ??
+    (geocodificacaoRede
+      ? criarServicoGeocodificacao({
+          repositorio,
+          intervaloMinimoMs: intervaloGeocodificacaoMs,
+          ...(urlNominatim ? {urlNominatim} : {}),
+          ...(urlPhoton ? {urlPhoton} : {}),
+        })
+      : null);
+
+  /** Qualquer falha do geocodificador vira 503 com mensagem clara: nunca 500. */
+  async function geocodificarSeguro(endereco) {
+    if (!geocodificador) {
+      throw erroHttp(503, 'A localização de endereços não está disponível neste servidor.');
+    }
+    try {
+      return await geocodificador.geocodificar(endereco);
+    } catch (erro) {
+      throw erroHttp(503, erro?.status === 503 ? erro.message : 'Não foi possível localizar o endereço agora. Tente novamente em instantes.');
+    }
+  }
+
+  /**
+   * Ao salvar (gestor), paradas com endereço novo e sem coordenadas ganham as do primeiro candidato. Endereço que
+   * mudou com as coordenadas antigas ainda coladas perde-as (ficariam apontando para o lugar errado) e é localizado
+   * de novo. Se não achar, a parada fica sem coordenadas ("endereço não localizado"); se o serviço cair, para de tentar.
+   */
+  async function localizarParadasDaRota(rota, existente) {
+    if (!geocodificador) {
+      return;
+    }
+    const salvas = new Map((existente?.paradas ?? []).map(parada => [parada.id, parada]));
+    let servicoFora = false;
+    for (const parada of rota.paradas) {
+      const salva = salvas.get(parada.id);
+      const enderecoMudou = salva !== undefined && salva.endereco !== parada.endereco;
+      if (enderecoMudou && salva.latitude === parada.latitude && salva.longitude === parada.longitude) {
+        delete parada.latitude;
+        delete parada.longitude;
+      }
+      const precisa = !temLocalizacao(parada) && (salva === undefined || enderecoMudou);
+      if (!precisa || servicoFora) {
+        continue;
+      }
+      try {
+        const [primeiro] = await geocodificarSeguro(parada.endereco);
+        if (primeiro) {
+          parada.latitude = primeiro.latitude;
+          parada.longitude = primeiro.longitude;
+        }
+      } catch {
+        servicoFora = true;
+      }
+    }
+  }
   const autenticacao = criarServicoAutenticacao({
     repositorio,
     segredo: segredoJwt,
@@ -1055,6 +1121,52 @@ function criarServidor({
         return;
       }
 
+      // Geocodificação (gestor): até 5 candidatos para o endereço digitado.
+      if (requisicao.method === 'POST' && url.pathname === '/api/geocodificar') {
+        exigirUsuario(requisicao, ['gestor']);
+        const corpo = await lerJson(requisicao);
+        const endereco = typeof corpo.endereco === 'string' ? corpo.endereco.trim() : '';
+        if (endereco.length < 5) {
+          throw erroHttp(400, 'Informe o endereço com pelo menos 5 caracteres.');
+        }
+        if (endereco.length > V.LIMITES.endereco.max) {
+          throw erroHttp(400, `O endereço deve ter no máximo ${V.LIMITES.endereco.max} caracteres.`);
+        }
+        responder(resposta, 200, {candidatos: await geocodificarSeguro(endereco)});
+        return;
+      }
+
+      // Otimização da ordem das paradas (gestor): origem fixa na primeira parada localizada, sem retorno.
+      if (requisicao.method === 'POST' && url.pathname === '/api/rotas/otimizar') {
+        exigirUsuario(requisicao, ['gestor']);
+        const corpo = await lerJson(requisicao);
+        const paradas = corpo.paradas;
+        const ids = new Set();
+        const invalida =
+          !Array.isArray(paradas) ||
+          paradas.length < 2 ||
+          paradas.some(parada => {
+            const ok =
+              parada &&
+              typeof parada === 'object' &&
+              textoValido(parada.id) &&
+              !ids.has(parada.id) &&
+              coordenadasValidas(parada) &&
+              (parada.latitude === undefined) === (parada.longitude === undefined);
+            ids.add(parada?.id);
+            return !ok;
+          });
+        if (invalida) {
+          throw erroHttp(400, 'Informe ao menos duas paradas, cada uma com identificador único e coordenadas válidas (ou sem coordenadas).');
+        }
+        try {
+          responder(resposta, 200, await servicoOtimizacao.otimizar(paradas));
+        } catch (erro) {
+          throw erro.status ? erro : erroHttp(503, 'Não foi possível otimizar a rota agora. Tente novamente em instantes.');
+        }
+        return;
+      }
+
       const rotaEncontrada = url.pathname.match(/^\/api\/rotas\/([^/]+)$/);
 
       if (requisicao.method === 'PUT' && rotaEncontrada) {
@@ -1083,6 +1195,7 @@ function criarServidor({
             responder(resposta, 409, {mensagem: erroProgresso});
             return;
           }
+          await localizarParadasDaRota(rota, existente);
         }
 
         const salva = repositorio.salvarRota(rota);
@@ -1147,6 +1260,10 @@ if (require.main === module) {
       seedDemo: process.env.ROTAMESTRE_SEED_DEMO === '1',
       urlOsrm: process.env.OSRM_URL || 'http://127.0.0.1:5000',
       intervaloOsrmMs: Number(process.env.OSRM_INTERVALO_MS || 0),
+      geocodificacaoRede: process.env.GEOCODIFICACAO_DESLIGADA !== '1',
+      intervaloGeocodificacaoMs: Number(process.env.GEOCODIFICACAO_INTERVALO_MS || 1100),
+      urlNominatim: process.env.NOMINATIM_URL,
+      urlPhoton: process.env.PHOTON_URL,
       servicoLimites: carregarLimites(
         process.env.LIMITES_VIA ||
           path.join(__dirname, '..', '..', 'dev', 'mapas', 'dados', 'limites', 'limites.json'),

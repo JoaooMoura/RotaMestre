@@ -1,6 +1,7 @@
 import {API_URL} from '../configuracao';
 import {
   AlertaDePanico,
+  CandidatoDeEndereco,
   ContatoDeEmergencia,
   ConversaAberta,
   Frota,
@@ -10,6 +11,8 @@ import {
   Motorista,
   NovoContatoDeEmergencia,
   NovoMotorista,
+  ParadaParaOtimizar,
+  ResultadoDaOtimizacao,
   Rota,
   Sessao,
   Trajeto,
@@ -161,6 +164,22 @@ export function recalcularTrajeto(rotaId: string, posicao: {latitude: number; lo
   return requisicao<Trajeto>(`/rotas/${encodeURIComponent(rotaId)}/recalcular`, {
     method: 'POST',
     body: JSON.stringify({latitude: posicao.latitude, longitude: posicao.longitude}),
+  });
+}
+
+/** Só o gestor: até 5 sugestões de local para um endereço digitado (Nominatim, com Photon de reserva). */
+export function geocodificarEndereco(endereco: string) {
+  return requisicao<{candidatos: CandidatoDeEndereco[]}>('/geocodificar', {
+    method: 'POST',
+    body: JSON.stringify({endereco}),
+  });
+}
+
+/** Só o gestor: melhor ordem das paradas (a primeira localizada é a origem). */
+export function otimizarParadas(paradas: ParadaParaOtimizar[]) {
+  return requisicao<ResultadoDaOtimizacao>('/rotas/otimizar', {
+    method: 'POST',
+    body: JSON.stringify({paradas}),
   });
 }
 

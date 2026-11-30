@@ -43,6 +43,7 @@ O gestor cadastra rotas com paradas (coletas e entregas) e as atribui a um motor
 ### Gestor
 
 - Telas de gestão dentro do próprio app: criar rotas com paradas, atribuir e reatribuir a um motorista, ver os motoristas cadastrados.
+- **Roteirização:** o gestor digita o **endereço**, o app sugere locais (geocodificação), mostra o escolhido num mapa de pré-visualização e, com **"Otimizar ordem"**, o servidor calcula a melhor sequência (caixeiro-viajante) e mostra a distância, o tempo e quantos km a nova ordem economiza; o gestor aceita ou descarta. Detalhes na seção [Roteirização](#roteirização-endereço--ordem--trajeto).
 - **Frota no mapa:** motoristas com rota em andamento, o andamento das paradas e a última posição (marcada como desatualizada quando antiga).
 - Conversa com cada motorista, contador de mensagens não lidas e faixa de **alerta de pânico** no topo.
 
@@ -88,6 +89,16 @@ O gestor cadastra rotas com paradas (coletas e entregas) e as atribui a um motor
 - **Replay** do trajeto: mapa com a linha e um marcador que percorre o caminho, play/pausa, reiniciar, 1x/2x/4x, barra de tempo, hora e velocidade estimada do ponto. Sem mapa (sem internet e sem pacote baixado) mostra o trajeto numa tela simples.
 - Tudo funciona sem internet. O trajeto **não vai para o servidor**.
 
+### Roteirização (endereço → ordem → trajeto)
+
+1. **Geocodificação** (`POST /api/geocodificar`, só o gestor): o texto do endereço (mínimo de 5 caracteres) vira até 5 candidatos `{rotulo, latitude, longitude}`. O backend consulta o **Nominatim** (`format=jsonv2`, `countrycodes=br`, `limit=5`) com o User-Agent `RotaMestre-Fatec/1.0 (projeto academico)` e, se ele falhar ou limitar (HTTP 429, timeout, erro de rede, resposta quebrada), usa o **Photon** como reserva, automaticamente. Se os dois falharem, a resposta é **503** com mensagem clara (nunca 500). Os resultados ficam num **cache SQLite** (endereço normalizado → candidatos; achados valem 30 dias, "não encontrado" 1 dia) e os pedidos à rede são espaçados em **1 por segundo**, como pede a política do Nominatim.
+2. **Ao salvar a rota**, paradas com endereço e sem coordenadas são localizadas no servidor (primeiro candidato). Se não achar, a parada é salva sem coordenadas e o app avisa **"Endereço não localizado"**, com a opção de buscar o endereço de novo e escolher outro candidato. Se o serviço de mapas estiver fora do ar, o servidor tenta uma vez só e salva a rota do mesmo jeito. Coordenadas escolhidas pelo gestor são respeitadas; se o endereço mudar com as coordenadas antigas coladas, elas são descartadas e o endereço é localizado de novo. Só o salvamento do gestor localiza; o do motorista não faz chamadas externas.
+3. **Otimização** (`POST /api/rotas/otimizar`, só o gestor): usa o serviço `trip` do OSRM (`source=first`, `roundtrip=false`), com a primeira parada localizada como origem fixa e sem voltar a ela. Se o `trip` falhar, a reserva própria usa distância em linha reta (haversine), vizinho mais próximo e 2-opt, e a resposta vem marcada como **estimativa**. Paradas sem coordenadas ficam fora e são listadas no aviso. A resposta traz a nova ordem, distância e duração totais e a economia em relação à ordem original.
+4. **Janelas de horário:** a distância manda e a janela desempata. Se uma parada tem a janela começando pelo menos 30 minutos antes da parada que a precede, as duas trocam de lugar, desde que o caminho em linha reta aumente no máximo 10%. Paradas sem janela nunca são movidas por essa regra (explicada no cabeçalho de `backend/src/otimizacao.js`).
+5. **Depois de salvar**, o trajeto completo é traçado no mapa do motorista pelo fluxo que já existia (`GET /api/rotas/:id/trajeto`), com recálculo e restrição de movimento como antes.
+
+**Se o Render for bloqueado pelo Nominatim:** os servidores compartilhados podem receber 403/429 do Nominatim. O backend trata qualquer resposta que não seja 200 como falha e cai no Photon na mesma requisição, sem o app perceber; nada precisa ser configurado. Mesmo assim, o cache evita repetir pedidos.
+
 ## 3. Arquitetura
 
 ```mermaid
@@ -101,7 +112,8 @@ flowchart LR
   end
   SV -- "HTTPS /api" --> API["API Node.js (backend/src)<br/>Render, plano gratuito"]
   API --> DB[("SQLite<br/>(node:sqlite)")]
-  API -- "HTTPS, 1 requisição por segundo" --> OSRM["OSRM público<br/>(rotas e manobras)"]
+  API -- "HTTPS, 1 requisição por segundo" --> OSRM["OSRM público<br/>(rotas, manobras e otimização)"]
+  API -- "HTTPS, 1 requisição por segundo" --> GEO["Nominatim (Photon de reserva)<br/>(endereço para coordenadas)"]
   MAPA -- "HTTPS" --> OFM["OpenFreeMap<br/>(estilo liberty)"]
 ```
 
@@ -114,14 +126,15 @@ flowchart LR
 
 **Backend (Node.js 22.13 ou mais, sem framework)**
 
-- `backend/src/server.js` (rotas e autorização), `database.js` (repositório sobre `node:sqlite`, com migrações no início), `autenticacao.js`, `roteamento.js` (OSRM), `limites.js`, `validacao.js`.
-- Configuração só por variáveis de ambiente (`JWT_SECRET`, `PORT`, `HOST`, `OSRM_URL`, `OSRM_INTERVALO_MS`, `ROTAMESTRE_SEED_DEMO`...); modelo em `backend/.env.example`.
+- `backend/src/server.js` (rotas e autorização), `database.js` (repositório sobre `node:sqlite`, com migrações no início), `autenticacao.js`, `roteamento.js` (OSRM), `geocodificacao.js` (Nominatim e Photon, com cache), `otimizacao.js` (ordem das paradas), `limites.js`, `validacao.js`.
+- Configuração só por variáveis de ambiente (`JWT_SECRET`, `PORT`, `HOST`, `OSRM_URL`, `OSRM_INTERVALO_MS`, `GEOCODIFICACAO_INTERVALO_MS`, `GEOCODIFICACAO_DESLIGADA`, `NOMINATIM_URL`, `PHOTON_URL`, `ROTAMESTRE_SEED_DEMO`...); modelo em `backend/.env.example`.
 
 **Serviços de terceiros (gratuitos)**
 
 - **Render (plano gratuito):** hospeda a API. A configuração está no [`render.yaml`](render.yaml) e o passo a passo em [`infra/LEIAME-RENDER.md`](infra/LEIAME-RENDER.md).
 - **OpenFreeMap:** estilo e blocos do mapa em produção (`https://tiles.openfreemap.org/styles/liberty`). O app se identifica com um User-Agent próprio e limita os downloads offline às regras do serviço (3.000 blocos, 50 MB, 4 requisições em paralelo).
 - **OSRM público (`router.project-osrm.org`):** cálculo de trajeto e manobras. O backend espaça as chamadas em 1 por segundo e guarda o resultado em cache (por hash das coordenadas das paradas).
+- **Nominatim (`nominatim.openstreetmap.org`) e Photon (`photon.komoot.io`):** geocodificação (endereço para coordenadas). Gratuitos, sem chave, sem garantia: no máximo 1 pedido por segundo, User-Agent identificável e cache dos resultados.
 - **Em desenvolvimento** o mapa e o OSRM podem rodar localmente em Docker (`dev/mapas/`), a API em `127.0.0.1:3000` e o aparelho chega a ela por `adb reverse`.
 
 ## 4. Como rodar
@@ -207,8 +220,9 @@ Com `ROTAMESTRE_SEED_DEMO=1` (já ligado no `render.yaml`) o backend cria:
 - **"Esqueci minha senha" e o código de confirmação do login são simulados:** nenhum e-mail é enviado; qualquer código de 6 dígitos vale.
 - **"Verificar presença" é confirmação manual:** a tela não compara com o GPS do destino (diz isso na própria tela).
 - **Previsão de chegada (ETA) sem trânsito:** vem da distância pelas vias e da velocidade média do trajeto, mais 3 minutos de serviço por parada.
-- **"Otimizar ordem" apenas ordena as paradas por endereço** (ordem alfabética), sem considerar distâncias nem janelas de horário.
-- **Paradas criadas no app nascem sem coordenadas** (não há geocodificação): sem coordenadas não há trajeto no mapa (o servidor responde que a parada está sem coordenadas).
+- **Geocodificação e otimização dependem de serviços públicos sem garantia (Nominatim, Photon e OSRM):** limite de 1 pedido por segundo (várias paradas novas levam alguns segundos para ser localizadas), uso não comercial e possibilidade de lentidão, bloqueio de IP ou mudança de regras. Se o Nominatim falhar o backend usa o Photon; se os dois falharem a API responde 503 e a rota é salva mesmo assim.
+- **A cobertura é a do OpenStreetMap:** endereços novos, números de porta ou loteamentos recentes podem não existir no mapa e o primeiro candidato pode ser um local de outro bairro. O app mostra a sugestão no mapa antes de adicionar a parada; se o endereço não for localizado, a parada fica **sem coordenadas**, não entra na otimização nem no trajeto e aparece com o aviso "Endereço não localizado" até o gestor escolher outro candidato.
+- **A otimização é uma sugestão:** a primeira parada é a origem e fica no lugar, a rota não volta a ela, as janelas de horário só desempatam (regra na seção Roteirização) e o resultado não considera trânsito, restrições de veículo nem a capacidade de carga. Sem o OSRM, a reserva em linha reta devolve valores estimados, e o app diz isso na tela.
 - **OSRM e OpenFreeMap são públicos, sem garantia:** podem ficar lentos, indisponíveis ou mudar as regras. O OSRM público pede no máximo 1 requisição por segundo e uso não comercial; o app mostra mensagem clara quando o cálculo de rota falha.
 - **Pânico sem e-mail nem SMS:** o alerta aparece para o gestor dentro do app (e só enquanto o app dele consulta a API, a cada 10 s, em primeiro plano). Os contatos de emergência servem para ligar; nenhuma mensagem é enviada a eles.
 - **Sem notificações push:** o motorista só vê a programação nova ao abrir o app ou pela atualização em segundo plano.
@@ -246,8 +260,8 @@ Legenda: **Implementado**, **Parcial** (faz parte do pedido) ou **Simulado** (a 
 
 | US | Situação | Onde |
 | :--- | :--- | :--- |
-| US04.01 Cadastrar a programação de uma rota | Implementado (paradas sem coordenadas) | `src/telas/TelaGestorSprint.tsx`, `backend/src/server.js` |
-| US04.02 Otimizar paradas | **Parcial**: só ordena por endereço | `src/telas/TelaGestorSprint.tsx` |
+| US04.01 Cadastrar a programação de uma rota | Implementado (endereços localizados pela geocodificação) | `src/telas/TelaGestorSprint.tsx`, `src/componentesRoteirizacao.tsx`, `backend/src/server.js`, `backend/src/geocodificacao.js` |
+| US04.02 Otimizar paradas | Implementado (OSRM `trip`, reserva em linha reta, janelas como desempate) | `backend/src/otimizacao.js`, `src/viewmodels/RoteirizacaoViewModel.ts`, `src/telas/TelaGestorSprint.tsx` |
 | US04.03 Adicionar parada na execução | Implementado | `src/telas/TelaMotorista.tsx` |
 | US04.04 Pausar e retomar a rota | Implementado | `src/telas/TelaMotorista.tsx` |
 | US04.05 Ajustar paradas com a rota pausada | Implementado | `src/telas/TelaMotorista.tsx` |

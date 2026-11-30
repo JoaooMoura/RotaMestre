@@ -63,6 +63,38 @@ export type Parada = {
   longitude?: number;
 };
 
+/** Sugestão devolvida pela geocodificação (POST /api/geocodificar). */
+export type CandidatoDeEndereco = {
+  rotulo: string;
+  latitude: number;
+  longitude: number;
+};
+
+/** O que o servidor precisa de cada parada para otimizar a ordem (POST /api/rotas/otimizar). */
+export type ParadaParaOtimizar = {
+  id: string;
+  latitude?: number;
+  longitude?: number;
+  janela?: string;
+};
+
+export type ResultadoDaOtimizacao = {
+  /** Ids das paradas localizadas, na nova ordem. */
+  ordem: string[];
+  /** Ids das paradas sem coordenadas: ficaram fora da otimização. */
+  semCoordenadas: string[];
+  mudou: boolean;
+  distanciaM: number;
+  duracaoS: number;
+  distanciaOriginalM: number;
+  duracaoOriginalS: number;
+  /** Quanto o novo caminho encurta em relação à ordem original (pode ser zero ou negativo). */
+  economiaM: number;
+  /** `osrm`: calculado por vias; `estimativa`: reserva em linha reta, valores aproximados. */
+  metodo: 'osrm' | 'estimativa';
+  aviso: string | null;
+};
+
 export type Coordenada = [longitude: number, latitude: number];
 
 export type ParadaNoMapa = {
