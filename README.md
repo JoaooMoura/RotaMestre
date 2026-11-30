@@ -155,7 +155,7 @@ npx react-native run-android --no-packager
 
 - No PowerShell desta máquina, antes do build: `Remove-Item Env:NoDefaultCurrentDirectoryInExePath` (senão o `gradlew.bat` não é encontrado).
 - Em debug, `src/configuracao.ts` usa a API local (`http://127.0.0.1:3000/api`) e o mapa local (`http://127.0.0.1:8080/...`, TileServer do `dev/mapas/`); sem ele o mapa fica em branco. Os túneis `adb reverse` se perdem quando o cabo é reconectado.
-- **Simulador de GPS** (botões Andar, Parar, Desviar e Sem sinal, no painel do mapa): existe **só em debug**. Para demonstrar a frota com um APK de release use `node dev/simular-motorista.js --api https://rotamestre-api.onrender.com`.
+- **Simulador de GPS** (botões Andar, Parar, Desviar e Sem sinal), também no **release**, para demonstrar em local sem GPS: **Perfil → "Simulador de GPS (demonstração)"** ou o painel do mapa. Vem desligado; sem ligar, o app usa o GPS real. Ligado, alimenta tudo (restrição de movimento, modo condução, frota do gestor, trajeto gravado); ao abrir o mapa, passa a seguir o trajeto real da rota. Os números do ensaio (leituras, intervalo médio) só aparecem em debug. Alternativa pelo PC: `node dev/simular-motorista.js --api https://rotamestre-api.onrender.com`.
 - Mapa e rotas locais (opcional): veja [`dev/mapas/LEIAME.md`](dev/mapas/LEIAME.md).
 
 ### Testes
@@ -205,7 +205,7 @@ Com `ROTAMESTRE_SEED_DEMO=1` (já ligado no `render.yaml`) o backend cria:
 - **Cold start de cerca de 1 minuto:** o serviço dorme depois de ~15 minutos sem uso e a primeira chamada depois disso demora (em uma medição nossa levou 12 s; pode levar cerca de 1 minuto). Abra `/api/health` antes de uma demonstração.
 - **O gestor não vê a assinatura nem a foto das entregas** (a API só informa quem recebeu e quando) **nem o trajeto percorrido pelo motorista**: o histórico e o replay existem só no aparelho do motorista. O gestor vê apenas a última posição, e só com a rota em andamento.
 - **"Esqueci minha senha" e o código de confirmação do login são simulados:** nenhum e-mail é enviado; qualquer código de 6 dígitos vale.
-- **"Verificar presença" é só visual:** a tela confirma a localização sem comparar com o GPS.
+- **"Verificar presença" é confirmação manual:** a tela não compara com o GPS do destino (diz isso na própria tela).
 - **Previsão de chegada (ETA) sem trânsito:** vem da distância pelas vias e da velocidade média do trajeto, mais 3 minutos de serviço por parada.
 - **"Otimizar ordem" apenas ordena as paradas por endereço** (ordem alfabética), sem considerar distâncias nem janelas de horário.
 - **Paradas criadas no app nascem sem coordenadas** (não há geocodificação): sem coordenadas não há trajeto no mapa (o servidor responde que a parada está sem coordenadas).
@@ -215,7 +215,6 @@ Com `ROTAMESTRE_SEED_DEMO=1` (já ligado no `render.yaml`) o backend cria:
 - **Chat em tempo real depende de o socket conectar:** atrás de proxy que bloqueie WebSocket o app cai na consulta de reserva (5 s). O token é conferido só ao conectar e a conexão cai quando ele vence. No plano gratuito do Render o serviço dorme, então o primeiro socket depois da pausa demora (o app reconecta sozinho). Não há notificação push: sem a conversa aberta o selo só atualiza a cada 30 s.
 - **Fotos do chat:** só JPEG de até 400 KB por mensagem e sem legenda; a imagem fica no banco do servidor (efêmero no Render gratuito). A tela do gestor mostra as fotos, mas a ampliação é simples (sem zoom por gesto).
 - **TalkBack real não foi testado:** a acessibilidade foi conferida por testes automatizados e por uma varredura da árvore de acessibilidade em algumas telas (Hoje, Central e Perfil), não com o leitor de tela ligado.
-- **Simulador de GPS só em debug:** um APK de release não traz o painel.
 - Só Android. Uma conta de gestor não rastreia localização.
 
 ## 8. Mapa de requisitos

@@ -16,13 +16,15 @@ const CENARIOS: {cenario: CenarioSimulado; rotulo: string}[] = [
 
 const formatarIntervalo = (ms: number | null) => (ms === null ? '-' : `${ms} ms`);
 
-/** Só em desenvolvimento: GPS simulado e números do ensaio, para testar com o aparelho parado. */
+/**
+ * GPS simulado para demonstração em local sem sinal (existe também no release). Fica desligado: sem a escolha da
+ * pessoa o app usa o GPS real. Os números do ensaio só aparecem em desenvolvimento.
+ */
 export function PainelSimuladorGps({rota, recolhivel = false}: {rota: PontoGeografico[]; recolhivel?: boolean}) {
   const localizacao = useLocalizacao();
   const [aberto, setAberto] = useState(false);
 
-  // Em produção nada é montado nem assina o diagnóstico (que muda a cada leitura).
-  if (!__DEV__ || !localizacao.simuladorDisponivel) {
+  if (!localizacao.simuladorDisponivel) {
     return null;
   }
   if (!recolhivel) {
@@ -44,12 +46,30 @@ export function PainelSimuladorGps({rota, recolhivel = false}: {rota: PontoGeogr
   );
 }
 
-function PainelAberto({rota}: {rota: PontoGeografico[]}) {
+/** Entrada em Perfil → "Simulador de GPS (demonstração)". Sem rota própria: segue a rota que o simulador já tem. */
+export function SimuladorGpsDoPerfil() {
+  const localizacao = useLocalizacao();
+  if (!localizacao.simuladorDisponivel) {
+    return null;
+  }
+  return (
+    <View>
+      <Text style={[estilos.secaoRotulo, estilos.secaoRotuloAfastado]}>Simulador de GPS (demonstração)</Text>
+      <Text style={estilos.textoApoio}>
+        Para demonstrar sem sinal de GPS. Desligado, o app usa o GPS real. Ligue, inicie a rota e escolha Andar, Parar,
+        Desviar ou Sem sinal.
+      </Text>
+      <PainelAberto />
+    </View>
+  );
+}
+
+function PainelAberto({rota}: {rota?: PontoGeografico[]}) {
   const localizacao = useLocalizacao();
   const diagnostico = useDiagnosticoLocalizacao();
 
   function alternarSimulador() {
-    if (!localizacao.fonteSimulada) {
+    if (!localizacao.fonteSimulada && rota) {
       localizacao.definirRotaSimulada(rota);
     }
     localizacao.usarSimulador(!localizacao.fonteSimulada);
@@ -91,13 +111,17 @@ function PainelAberto({rota}: {rota: PontoGeografico[]}) {
           </View>
         </>
       ) : null}
-      <Text style={estilos.textoApoio}>
-        Leituras: {diagnostico.leituras} • trocas de modo: {diagnostico.trocasDeModo}
-      </Text>
-      <Text style={estilos.textoApoio}>
-        Intervalo médio: movimento {formatarIntervalo(intervaloMedioMs(diagnostico, 'emMovimento'))} • parado{' '}
-        {formatarIntervalo(intervaloMedioMs(diagnostico, 'parado'))}
-      </Text>
+      {__DEV__ ? (
+        <>
+          <Text style={estilos.textoApoio}>
+            Leituras: {diagnostico.leituras} • trocas de modo: {diagnostico.trocasDeModo}
+          </Text>
+          <Text style={estilos.textoApoio}>
+            Intervalo médio: movimento {formatarIntervalo(intervaloMedioMs(diagnostico, 'emMovimento'))} • parado{' '}
+            {formatarIntervalo(intervaloMedioMs(diagnostico, 'parado'))}
+          </Text>
+        </>
+      ) : null}
     </View>
   );
 }

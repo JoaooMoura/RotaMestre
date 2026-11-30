@@ -19,7 +19,7 @@ export type DependenciasLocalizacao = {
   primeiroPlano: ServicoPrimeiroPlano;
   relogio: Relogio;
   observarAppState: ObservadorDeAppState;
-  /** Só em desenvolvimento: GPS simulado, para testar com o aparelho parado sobre a mesa. */
+  /** GPS simulado para demonstração e testes sem sinal de GPS. Só é usado quando a pessoa o liga. */
   simulador?: SimuladorGps;
 };
 

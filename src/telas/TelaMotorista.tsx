@@ -59,6 +59,7 @@ import {
   PainelDeEnviosConectado,
 } from '../componentesOffline';
 import {TelaMapa} from './TelaMapa';
+import {SimuladorGpsDoPerfil} from './PainelSimuladorGps';
 import {TelaViagens} from './TelaViagens';
 import SignatureScreen, {SignatureViewRef} from 'react-native-signature-canvas';
 import {
@@ -568,7 +569,7 @@ export function TelaMotorista({
             </View>
             <Text style={[estilos.titulo, estilos.textoCentral]}>Localização confirmada</Text>
             <Text style={[estilos.subtitulo, estilos.textoCentral]}>
-              Demonstração visual. A integração com GPS real será feita na etapa de hardware.
+              Confirmação manual: o app ainda não compara com o GPS do destino.
             </Text>
             <View style={estilos.larguraTotalTopo18}>
               <Botao titulo="Atualizar status" onPress={() => setFluxo('status')} />
@@ -889,6 +890,7 @@ export function TelaMotorista({
           onAbrirViagens={() => setFluxo('viagens')}
           onAbrirContatos={() => setFluxo('contatos')}
           onAbrirPrivacidade={() => setFluxo('privacidade')}
+          simuladorGps={<SimuladorGpsDoPerfil />}
           comModoConducao
         />;
     }

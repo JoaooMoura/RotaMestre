@@ -159,6 +159,16 @@ function MapaDoTrajeto({trajeto: trajetoOriginal}: {trajeto: Trajeto}) {
     () => trajeto.geometria.coordinates.map(([longitude, latitude]) => ({latitude, longitude})),
     [trajeto.geometria],
   );
+  // Simulador ligado em Perfil antes de abrir o mapa: ao abrir, passa a seguir o trajeto real (e recomeça dele).
+  // A função muda a cada mudança de estado; vai por ref para o efeito só reagir ao liga/desliga e à rota.
+  const {fonteSimulada, definirRotaSimulada} = useLocalizacao();
+  const definirRotaSimuladaRef = useRef(definirRotaSimulada);
+  definirRotaSimuladaRef.current = definirRotaSimulada;
+  useEffect(() => {
+    if (fonteSimulada) {
+      definirRotaSimuladaRef.current(rotaSimulada);
+    }
+  }, [fonteSimulada, rotaSimulada]);
 
   return (
     <View style={estilos.mapaTela}>

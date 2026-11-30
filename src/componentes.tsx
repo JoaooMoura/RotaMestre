@@ -564,6 +564,8 @@ type PerfilUsuarioProps = {
   comModoConducao?: boolean;
   /** Abre "Privacidade e dados" (US12). */
   onAbrirPrivacidade?: () => void;
+  /** Motorista: seção "Simulador de GPS (demonstração)", injetada pela tela (o simulador vive no ViewModel de localização). */
+  simuladorGps?: React.ReactNode;
 };
 
 export function PerfilUsuario({
@@ -573,6 +575,7 @@ export function PerfilUsuario({
   onAbrirContatos,
   comModoConducao = false,
   onAbrirPrivacidade,
+  simuladorGps,
 }: PerfilUsuarioProps) {
   return (
     <LayoutFaixa
@@ -611,6 +614,8 @@ export function PerfilUsuario({
 
       <SecaoDeAcessibilidade comModoConducao={comModoConducao} />
 
+      {simuladorGps}
+
       {onAbrirViagens ? (
         <View style={estilos.perfilBotao}>
           <BotaoContornado titulo="Histórico" icone="history" onPress={onAbrirViagens} />
@@ -629,7 +634,7 @@ export function PerfilUsuario({
       <BotaoContornado titulo="Sair da conta" icone="logout" perigo onPress={onSair} />
       <View style={estilos.perfilRodape}>
         <MaterialDesignIcons name="information-outline" size={16} color={cores.textoApoio} />
-        <Text style={estilos.perfilRodapeTexto}>Versão de demonstração · Sprint 1</Text>
+        <Text style={estilos.perfilRodapeTexto}>RotaMestre · Sprint 3</Text>
       </View>
     </LayoutFaixa>
   );
