@@ -5,6 +5,8 @@ import {Preferencias, PREFERENCIAS_PADRAO, preferenciasValidas} from '../prefere
 export type ArmazenamentoPreferencias = {
   ler: () => Promise<Preferencias>;
   salvar: (preferencias: Preferencias) => Promise<void>;
+  /** "Apagar meus dados deste aparelho": remove as preferências guardadas. */
+  apagar: () => Promise<void>;
 };
 
 const CHAVE = 'rotamestre.preferencias.v1';
@@ -20,5 +22,8 @@ export const armazenamentoPreferenciasSeguro: ArmazenamentoPreferencias = {
   },
   async salvar(preferencias) {
     await EncryptedStorage.setItem(CHAVE, JSON.stringify(preferencias));
+  },
+  async apagar() {
+    await EncryptedStorage.removeItem(CHAVE);
   },
 };

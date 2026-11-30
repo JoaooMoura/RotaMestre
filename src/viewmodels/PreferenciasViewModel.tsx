@@ -7,6 +7,8 @@ export type PreferenciasViewModel = {
   /** Multiplicador aplicado a todos os textos (1, 1,15 ou 1,3). */
   fator: number;
   definirTamanhoDoTexto: (tamanho: TamanhoDoTexto) => void;
+  /** Volta ao padrão (Normal) só na memória; quem apaga o que está guardado é o armazenamento. */
+  restaurarPadrao: () => void;
   /** Modo condução ligado à mão (Perfil). Vale só até fechar o app: nunca volta ligado sozinho. */
   conducaoManual: boolean;
   definirConducaoManual: (ligado: boolean) => void;
@@ -16,6 +18,7 @@ const PADRAO: PreferenciasViewModel = {
   tamanhoDoTexto: PREFERENCIAS_PADRAO.tamanhoDoTexto,
   fator: 1,
   definirTamanhoDoTexto: () => {},
+  restaurarPadrao: () => {},
   conducaoManual: false,
   definirConducaoManual: () => {},
 };
@@ -55,15 +58,21 @@ export function PreferenciasProvider({armazenamento = armazenamentoPreferenciasS
     [armazenamento, preferencias],
   );
 
+  const restaurarPadrao = useCallback(() => {
+    mexeu.current = true;
+    setPreferencias(PREFERENCIAS_PADRAO);
+  }, []);
+
   const valor = useMemo<PreferenciasViewModel>(
     () => ({
       tamanhoDoTexto: preferencias.tamanhoDoTexto,
       fator: fatorDoTamanho(preferencias.tamanhoDoTexto),
       definirTamanhoDoTexto,
+      restaurarPadrao,
       conducaoManual,
       definirConducaoManual: setConducaoManual,
     }),
-    [preferencias.tamanhoDoTexto, definirTamanhoDoTexto, conducaoManual],
+    [preferencias.tamanhoDoTexto, definirTamanhoDoTexto, restaurarPadrao, conducaoManual],
   );
 
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;

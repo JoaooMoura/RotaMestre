@@ -41,6 +41,10 @@ import {TelaChat} from './TelaChat';
 import {abrirNoSistema} from '../panico';
 import {Anuncio} from '../acessibilidade';
 import {TelaConducaoConectada} from './TelaConducao';
+import {TelaPrivacidade} from './TelaPrivacidade';
+import {DependenciasDeApagar, useApagarDadosViewModel} from '../viewmodels/ApagarDadosViewModel';
+import {useConsentimento} from '../viewmodels/ConsentimentoViewModel';
+import {usePreferencias} from '../viewmodels/PreferenciasViewModel';
 import {TelaContatosEmergencia} from './TelaContatosEmergencia';
 import {BotaoDePanico, PainelDoPanico} from '../componentesPanico';
 import {DependenciasContatos, useContatosViewModel} from '../viewmodels/ContatosViewModel';
@@ -103,6 +107,7 @@ type Fluxo =
   | 'mapa'
   | 'viagens'
   | 'contatos'
+  | 'privacidade'
   | 'concluida';
 
 const FLUXOS_TELA_CHEIA: Fluxo[] = [
@@ -114,6 +119,7 @@ const FLUXOS_TELA_CHEIA: Fluxo[] = [
   'mapa',
   'viagens',
   'contatos',
+  'privacidade',
   'concluida',
 ];
 
@@ -129,6 +135,7 @@ type Props = {
   /** Só para testes: pânico e contatos de emergência (por padrão, a API e o armazenamento reais). */
   dependenciasPanico?: DependenciasPanico;
   dependenciasContatos?: DependenciasContatos;
+  dependenciasApagar?: DependenciasDeApagar;
   abrirLink?: (url: string) => Promise<unknown>;
 };
 
@@ -167,6 +174,7 @@ export function TelaMotorista({
   dependenciasChat,
   dependenciasPanico,
   dependenciasContatos,
+  dependenciasApagar,
   abrirLink = abrirNoSistema,
 }: Props) {
   const [aba, setAba] = useState<Aba>('Hoje');
@@ -183,6 +191,20 @@ export function TelaMotorista({
       return atual ? {latitude: atual.latitude, longitude: atual.longitude} : null;
     },
     dependencias: dependenciasPanico,
+  });
+  // Privacidade e dados (US12): consentimento da localização e "Apagar meus dados deste aparelho".
+  const consentimento = useConsentimento();
+  const preferencias = usePreferencias();
+  const dadosOffline = useOffline();
+  const apagarDados = useApagarDadosViewModel({
+    usuarioId: usuario.id,
+    papel: 'motorista',
+    dependencias: dependenciasApagar,
+    acoes: [
+      {nome: 'rota e mapa baixados', executar: dadosOffline.apagarTudo},
+      {nome: 'alertas de pânico não enviados', executar: panico.descartarPendentes},
+      {nome: 'tamanho do texto', executar: preferencias.restaurarPadrao},
+    ],
   });
   const margemInferior = React.useContext(SafeAreaInsetsContext)?.bottom ?? 0;
   const botaoDePanicoVisivel = (rota.status === 'Em andamento' || rota.status === 'Pausada') && !panico.painelAberto;
@@ -352,6 +374,21 @@ export function TelaMotorista({
   function telaDoFluxo() {
     if (fluxo === 'mapa') {
       return <TelaMapa rota={rota} onVoltar={() => setFluxo('rota')} />;
+    }
+
+    if (fluxo === 'privacidade') {
+      return (
+        <TelaPrivacidade
+          papel="motorista"
+          apagar={apagarDados}
+          consentimento={consentimento}
+          rotaEmAndamento={rota.status === 'Em andamento'}
+          onVoltar={() => {
+            apagarDados.limpar();
+            setFluxo('base');
+          }}
+        />
+      );
     }
 
     if (fluxo === 'contatos') {
@@ -850,6 +887,7 @@ export function TelaMotorista({
           onSair={onSair}
           onAbrirViagens={() => setFluxo('viagens')}
           onAbrirContatos={() => setFluxo('contatos')}
+          onAbrirPrivacidade={() => setFluxo('privacidade')}
           comModoConducao
         />;
     }

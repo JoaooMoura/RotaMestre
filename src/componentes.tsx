@@ -562,9 +562,18 @@ type PerfilUsuarioProps = {
   onAbrirContatos?: () => void;
   /** Motorista: mostra o interruptor "Modo condução" (US11.01). */
   comModoConducao?: boolean;
+  /** Abre "Privacidade e dados" (US12). */
+  onAbrirPrivacidade?: () => void;
 };
 
-export function PerfilUsuario({usuario, onSair, onAbrirViagens, onAbrirContatos, comModoConducao = false}: PerfilUsuarioProps) {
+export function PerfilUsuario({
+  usuario,
+  onSair,
+  onAbrirViagens,
+  onAbrirContatos,
+  comModoConducao = false,
+  onAbrirPrivacidade,
+}: PerfilUsuarioProps) {
   return (
     <LayoutFaixa
       faixa={
@@ -610,6 +619,11 @@ export function PerfilUsuario({usuario, onSair, onAbrirViagens, onAbrirContatos,
       {onAbrirContatos ? (
         <View style={estilos.perfilBotao}>
           <BotaoContornado titulo="Contatos de emergência" icone="account-alert-outline" onPress={onAbrirContatos} />
+        </View>
+      ) : null}
+      {onAbrirPrivacidade ? (
+        <View style={estilos.perfilBotao}>
+          <BotaoContornado titulo="Privacidade e dados" icone="shield-lock-outline" onPress={onAbrirPrivacidade} />
         </View>
       ) : null}
       <BotaoContornado titulo="Sair da conta" icone="logout" perigo onPress={onSair} />

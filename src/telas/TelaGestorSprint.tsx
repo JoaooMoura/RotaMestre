@@ -24,6 +24,9 @@ import {primeiroNome} from '../nomes';
 import {Motorista, Parada, Rota, TipoParada, Usuario} from '../tipos';
 import {DependenciasChat, useNaoLidasViewModel} from '../viewmodels/ChatViewModel';
 import {TelaChat} from './TelaChat';
+import {TelaPrivacidade} from './TelaPrivacidade';
+import {DependenciasDeApagar, useApagarDadosViewModel} from '../viewmodels/ApagarDadosViewModel';
+import {usePreferencias} from '../viewmodels/PreferenciasViewModel';
 import {FaixaDePanico} from '../componentesPanico';
 import {AlertaDePanico} from '../tipos';
 import {DependenciasAlertas, useAlertasDePanicoViewModel} from '../viewmodels/AlertasDePanicoViewModel';
@@ -42,7 +45,7 @@ import {
 } from '../validacao';
 
 type Aba = 'Início' | 'Rotas' | 'Motoristas' | 'Perfil';
-type Fluxo = 'base' | 'criar' | 'organizar' | 'atribuir' | 'detalhe' | 'reatribuir' | 'frota' | 'chat';
+type Fluxo = 'base' | 'criar' | 'organizar' | 'atribuir' | 'detalhe' | 'reatribuir' | 'frota' | 'chat' | 'privacidade';
 
 const ITENS_NAVEGACAO: ItemNavegacao[] = [
   {nome: 'Início', icone: 'view-dashboard-outline', iconeAtivo: 'view-dashboard'},
@@ -75,6 +78,7 @@ type Props = {
   dependenciasChat?: DependenciasChat;
   /** Só para testes: o serviço e o intervalo da consulta de alertas de pânico (por padrão, a API real). */
   dependenciasAlertas?: DependenciasAlertas;
+  dependenciasApagar?: DependenciasDeApagar;
 }
 
 export function TelaGestorSprint({
@@ -86,6 +90,7 @@ export function TelaGestorSprint({
   onSair,
   dependenciasChat,
   dependenciasAlertas,
+  dependenciasApagar,
 }: Props) {
   const [aba, setAba] = useState<Aba>('Início');
   const [fluxo, setFluxo] = useState<Fluxo>('base');
@@ -100,6 +105,14 @@ export function TelaGestorSprint({
   const [paradas, setParadas] = useState<Parada[]>([]);
   const [motoristaId, setMotoristaId] = useState(rota.motoristaId);
   const [conversaCom, setConversaCom] = useState<Motorista | null>(null);
+  // Privacidade e dados (US12): para o gestor, o que há no aparelho são só as preferências.
+  const preferencias = usePreferencias();
+  const apagarDados = useApagarDadosViewModel({
+    usuarioId: usuario.id,
+    papel: 'gestor',
+    dependencias: dependenciasApagar,
+    acoes: [{nome: 'tamanho do texto', executar: preferencias.restaurarPadrao}],
+  });
   // Não lidas por motorista: consulta a cada 30 s (pausada enquanto uma conversa está aberta, que tem a sua).
   const naoLidas = useNaoLidasViewModel('gestor', fluxo !== 'chat', dependenciasChat);
   // Alertas de pânico abertos (US08.03): consulta a cada 10 s em primeiro plano, em qualquer tela.
@@ -662,9 +675,25 @@ export function TelaGestorSprint({
       return conteudoMotoristas();
     }
     if (aba === 'Perfil') {
-      return <PerfilUsuario usuario={usuario} onSair={onSair} />;
+      return <PerfilUsuario usuario={usuario} onSair={onSair} onAbrirPrivacidade={() => setFluxo('privacidade')} />;
     }
     return conteudoInicio();
+  }
+
+  if (fluxo === 'privacidade') {
+    return (
+      <TransicaoEntrada key="privacidade">
+        {faixaDePanico}
+        <TelaPrivacidade
+          papel="gestor"
+          apagar={apagarDados}
+          onVoltar={() => {
+            apagarDados.limpar();
+            setFluxo('base');
+          }}
+        />
+      </TransicaoEntrada>
+    );
   }
 
   if (fluxo === 'chat' && conversaCom) {

@@ -77,6 +77,11 @@ export type OfflineViewModel = {
   /** Descarta uma assinatura REJEITADA (decisão explícita do motorista); nunca descarta as pendentes. */
   descartarPendencia: (id: string) => Promise<void>;
   dispensarConfirmacao: (id: string) => void;
+  /**
+   * "Apagar meus dados deste aparelho": remove a rota e o mapa baixados e TODAS as assinaturas ainda não enviadas deste
+   * usuário (inclusive as pendentes). Para o envio e o download em andamento.
+   */
+  apagarTudo: () => Promise<void>;
 };
 
 export type OpcoesDoOffline = {
@@ -367,6 +372,33 @@ export function useOfflineViewModel(
 
   const dispensarConfirmacao = useCallback((id: string) => setConfirmacoes(atual => atual.filter(c => c.id !== id)), []);
 
+  const apagarTudo = useCallback(async () => {
+    if (!motoristaId) {
+      return;
+    }
+    // Nada em andamento pode voltar a gravar o que acabou de ser apagado.
+    geracao.current++;
+    sinal.current = {cancelado: true};
+    baixandoAgora.current = false;
+    enviandoAgora.current = false;
+    const todas = await armazenamento.listarPendencias();
+    for (const p of todas.filter(item => item.usuarioId === motoristaId)) {
+      await armazenamento.removerPendencia(p.id);
+    }
+    const guardado = await armazenamento.lerPacote(motoristaId).catch(() => null);
+    await armazenamento.removerPacote(motoristaId);
+    if (guardado) {
+      await mapa.remover(guardado.mapa.packId);
+    }
+    await mapa.limparOrfaos([]).catch(() => {});
+    setPendencias([]);
+    setConfirmacoes([]);
+    setPacote(null);
+    setDownload({tipo: 'ocioso'});
+    setEnvio({tipo: 'ocioso'});
+    setSituacao('nenhum');
+  }, [motoristaId, armazenamento, mapa]);
+
   const registrarPendencia = useCallback(
     async (pendencia: Pendencia) => {
       await armazenamento.salvarPendencia(pendencia);
@@ -393,8 +425,9 @@ export function useOfflineViewModel(
       enviarAgora,
       descartarPendencia,
       dispensarConfirmacao,
+      apagarTudo,
     }),
-    [situacao, pacote, download, baixar, cancelar, pendencias, registrarPendencia, envio, confirmacoes, desfechos, enviarAgora, descartarPendencia, dispensarConfirmacao],
+    [situacao, pacote, download, baixar, cancelar, pendencias, registrarPendencia, envio, confirmacoes, desfechos, enviarAgora, descartarPendencia, dispensarConfirmacao, apagarTudo],
   );
 }
 
@@ -422,6 +455,7 @@ const OfflineContexto = createContext<OfflineViewModel>({
   enviarAgora: async () => null,
   descartarPendencia: async () => {},
   dispensarConfirmacao: () => {},
+  apagarTudo: async () => {},
 });
 
 export function OfflineProvider({valor, children}: {valor: OfflineViewModel; children: React.ReactNode}) {

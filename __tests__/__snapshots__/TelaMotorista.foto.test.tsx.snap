@@ -1,0 +1,472 @@
+// Jest Snapshot v1, https://goo.gl/fbAQLP
+
+exports[`TelaMotorista - foto do comprovante (US07.04) renderiza a etapa da foto sem imagem anexada 1`] = `
+<View
+  style={
+    {
+      "flex": 1,
+    }
+  }
+>
+  <View
+    style={
+      {
+        "backgroundColor": "#FFFFFF",
+        "flex": 1,
+      }
+    }
+  >
+    <View
+      collapsable={false}
+      style={
+        {
+          "flex": 1,
+          "opacity": 0,
+          "transform": [
+            {
+              "translateY": 8,
+            },
+          ],
+        }
+      }
+    >
+      <RCTScrollView
+        style={
+          {
+            "backgroundColor": "#F8FAFC",
+            "flex": 1,
+          }
+        }
+      >
+        <View>
+          <View
+            style={
+              {
+                "backgroundColor": "#1D4ED8",
+                "paddingHorizontal": 20,
+                "paddingVertical": 20,
+              }
+            }
+          >
+            <View
+              style={
+                {
+                  "alignItems": "center",
+                  "flexDirection": "row",
+                  "justifyContent": "space-between",
+                }
+              }
+            >
+              <View
+                style={
+                  {
+                    "flex": 1,
+                  }
+                }
+              >
+                <Text
+                  maxFontSizeMultiplier={1.6}
+                  style={
+                    {
+                      "color": "#FFFFFF",
+                      "fontSize": 24,
+                      "fontWeight": "800",
+                    }
+                  }
+                >
+                  Foto do comprovante
+                </Text>
+              </View>
+              <View
+                accessibilityRole="button"
+                accessibilityState={
+                  {
+                    "busy": undefined,
+                    "checked": undefined,
+                    "disabled": undefined,
+                    "expanded": undefined,
+                    "selected": undefined,
+                  }
+                }
+                accessibilityValue={
+                  {
+                    "max": undefined,
+                    "min": undefined,
+                    "now": undefined,
+                    "text": undefined,
+                  }
+                }
+                accessible={true}
+                collapsable={false}
+                focusable={true}
+                onBlur={[Function]}
+                onClick={[Function]}
+                onFocus={[Function]}
+                onResponderGrant={[Function]}
+                onResponderMove={[Function]}
+                onResponderRelease={[Function]}
+                onResponderTerminate={[Function]}
+                onResponderTerminationRequest={[Function]}
+                onStartShouldSetResponder={[Function]}
+                style={
+                  {
+                    "alignItems": "flex-end",
+                    "justifyContent": "center",
+                    "minHeight": 48,
+                    "minWidth": 48,
+                  }
+                }
+              >
+                <Text
+                  maxFontSizeMultiplier={1.6}
+                  style={
+                    {
+                      "color": "#FFFFFF",
+                      "fontSize": 16,
+                      "fontWeight": "700",
+                      "paddingRight": 14,
+                      "paddingVertical": 8,
+                    }
+                  }
+                >
+                  Voltar
+                </Text>
+              </View>
+            </View>
+          </View>
+          <View
+            style={
+              {
+                "padding": 16,
+                "paddingBottom": 104,
+              }
+            }
+          >
+            <View
+              accessibilityLabel="Fotografar o comprovante"
+              accessibilityRole="button"
+              accessibilityState={
+                {
+                  "busy": undefined,
+                  "checked": undefined,
+                  "disabled": undefined,
+                  "expanded": undefined,
+                  "selected": undefined,
+                }
+              }
+              accessibilityValue={
+                {
+                  "max": undefined,
+                  "min": undefined,
+                  "now": undefined,
+                  "text": undefined,
+                }
+              }
+              accessible={true}
+              collapsable={false}
+              focusable={true}
+              onBlur={[Function]}
+              onClick={[Function]}
+              onFocus={[Function]}
+              onResponderGrant={[Function]}
+              onResponderMove={[Function]}
+              onResponderRelease={[Function]}
+              onResponderTerminate={[Function]}
+              onResponderTerminationRequest={[Function]}
+              onStartShouldSetResponder={[Function]}
+              style={
+                {
+                  "alignItems": "center",
+                  "backgroundColor": "#E2E8F0",
+                  "borderRadius": 16,
+                  "height": 190,
+                  "justifyContent": "center",
+                  "marginVertical": 14,
+                  "overflow": "hidden",
+                }
+              }
+            >
+              <Text
+                maxFontSizeMultiplier={1.6}
+                style={
+                  {
+                    "color": "#475569",
+                    "fontSize": 15,
+                    "fontWeight": "700",
+                  }
+                }
+              >
+                Toque para fotografar o comprovante
+              </Text>
+            </View>
+            <View
+              collapsable={false}
+              style={
+                {
+                  "transform": [
+                    {
+                      "scale": 1,
+                    },
+                  ],
+                }
+              }
+            >
+              <View
+                accessibilityRole="button"
+                accessibilityState={
+                  {
+                    "busy": undefined,
+                    "checked": undefined,
+                    "disabled": undefined,
+                    "expanded": undefined,
+                    "selected": undefined,
+                  }
+                }
+                accessibilityValue={
+                  {
+                    "max": undefined,
+                    "min": undefined,
+                    "now": undefined,
+                    "text": undefined,
+                  }
+                }
+                accessible={true}
+                collapsable={false}
+                focusable={true}
+                onBlur={[Function]}
+                onClick={[Function]}
+                onFocus={[Function]}
+                onResponderGrant={[Function]}
+                onResponderMove={[Function]}
+                onResponderRelease={[Function]}
+                onResponderTerminate={[Function]}
+                onResponderTerminationRequest={[Function]}
+                onStartShouldSetResponder={[Function]}
+                style={
+                  [
+                    {
+                      "alignItems": "center",
+                      "backgroundColor": "#FFFFFF",
+                      "borderColor": "#1D4ED8",
+                      "borderRadius": 14,
+                      "borderWidth": 1,
+                      "justifyContent": "center",
+                      "marginTop": 10,
+                      "minHeight": 50,
+                      "paddingHorizontal": 18,
+                    },
+                    undefined,
+                    undefined,
+                  ]
+                }
+              >
+                <Text
+                  maxFontSizeMultiplier={1.6}
+                  style={
+                    [
+                      {
+                        "color": "#1D4ED8",
+                        "fontSize": 15,
+                        "fontWeight": "800",
+                      },
+                      undefined,
+                    ]
+                  }
+                >
+                  Escolher da galeria
+                </Text>
+              </View>
+            </View>
+            <View
+              collapsable={false}
+              style={
+                {
+                  "transform": [
+                    {
+                      "scale": 1,
+                    },
+                  ],
+                }
+              }
+            >
+              <View
+                accessibilityRole="button"
+                accessibilityState={
+                  {
+                    "busy": undefined,
+                    "checked": undefined,
+                    "disabled": true,
+                    "expanded": undefined,
+                    "selected": undefined,
+                  }
+                }
+                accessibilityValue={
+                  {
+                    "max": undefined,
+                    "min": undefined,
+                    "now": undefined,
+                    "text": undefined,
+                  }
+                }
+                accessible={true}
+                collapsable={false}
+                focusable={true}
+                onBlur={[Function]}
+                onClick={[Function]}
+                onFocus={[Function]}
+                onResponderGrant={[Function]}
+                onResponderMove={[Function]}
+                onResponderRelease={[Function]}
+                onResponderTerminate={[Function]}
+                onResponderTerminationRequest={[Function]}
+                onStartShouldSetResponder={[Function]}
+                style={
+                  [
+                    {
+                      "alignItems": "center",
+                      "backgroundColor": "#1D4ED8",
+                      "borderRadius": 14,
+                      "justifyContent": "center",
+                      "marginTop": 12,
+                      "minHeight": 52,
+                      "paddingHorizontal": 18,
+                    },
+                    undefined,
+                    {
+                      "opacity": 0.45,
+                    },
+                  ]
+                }
+              >
+                <Text
+                  maxFontSizeMultiplier={1.6}
+                  style={
+                    [
+                      {
+                        "color": "#FFFFFF",
+                        "fontSize": 16,
+                        "fontWeight": "800",
+                      },
+                      undefined,
+                    ]
+                  }
+                >
+                  Confirmar entrega
+                </Text>
+              </View>
+            </View>
+          </View>
+        </View>
+      </RCTScrollView>
+    </View>
+  </View>
+  <View
+    style={
+      [
+        {
+          "backgroundColor": "#F8FAFC",
+          "paddingHorizontal": 16,
+          "paddingTop": 8,
+        },
+        {
+          "paddingBottom": 8,
+        },
+      ]
+    }
+  >
+    <View
+      accessibilityHint="Inicia uma contagem de 5 segundos e avisa o gestor com a sua localização"
+      accessibilityLabel="Botão de pânico"
+      accessibilityRole="button"
+      accessibilityState={
+        {
+          "busy": undefined,
+          "checked": undefined,
+          "disabled": undefined,
+          "expanded": undefined,
+          "selected": undefined,
+        }
+      }
+      accessibilityValue={
+        {
+          "max": undefined,
+          "min": undefined,
+          "now": undefined,
+          "text": undefined,
+        }
+      }
+      accessible={true}
+      collapsable={false}
+      focusable={true}
+      onBlur={[Function]}
+      onClick={[Function]}
+      onFocus={[Function]}
+      onResponderGrant={[Function]}
+      onResponderMove={[Function]}
+      onResponderRelease={[Function]}
+      onResponderTerminate={[Function]}
+      onResponderTerminationRequest={[Function]}
+      onStartShouldSetResponder={[Function]}
+      style={
+        [
+          {
+            "alignItems": "center",
+            "backgroundColor": "#B91C1C",
+            "borderRadius": 28,
+            "flexDirection": "row",
+            "gap": 8,
+            "justifyContent": "center",
+            "minHeight": 56,
+            "paddingHorizontal": 16,
+          },
+          false,
+          false,
+        ]
+      }
+    >
+      <Text
+        accessibilityElementsHidden={true}
+        accessible={false}
+        allowFontScaling={false}
+        importantForAccessibility="no"
+        selectable={false}
+        style={
+          [
+            {
+              "color": "#FFFFFF",
+              "fontSize": 28,
+            },
+            undefined,
+            {
+              "fontFamily": "MaterialDesignIcons",
+              "fontStyle": "normal",
+              "fontWeight": "normal",
+            },
+            undefined,
+          ]
+        }
+      >
+        󰀩
+      </Text>
+      <View>
+        <Text
+          maxFontSizeMultiplier={1.6}
+          style={
+            [
+              {
+                "color": "#FFFFFF",
+                "fontSize": 16,
+                "fontWeight": "700",
+                "lineHeight": 24,
+              },
+              false,
+            ]
+          }
+        >
+          Pânico
+        </Text>
+      </View>
+    </View>
+  </View>
+</View>
+`;

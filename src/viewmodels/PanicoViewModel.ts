@@ -49,6 +49,8 @@ export type PanicoViewModel = {
   acionar: () => void;
   cancelar: () => void;
   fechar: () => void;
+  /** "Apagar meus dados deste aparelho": descarta alertas ainda não enviados (e para os reenvios). */
+  descartarPendentes: () => Promise<void>;
 };
 
 type Opcoes = {
@@ -233,6 +235,19 @@ export function usePanicoViewModel({
     }
   }, []);
 
+  const descartarPendentes = useCallback(async () => {
+    fila.current = [];
+    falhasSeguidas.current = 0;
+    if (temporizadorDeReenvio.current) {
+      clearTimeout(temporizadorDeReenvio.current);
+      temporizadorDeReenvio.current = null;
+    }
+    pararContagem();
+    await guardarFila();
+    setEstado({tipo: 'ocioso'});
+    setPainelAberto(false);
+  }, [guardarFila, pararContagem]);
+
   // Ao abrir (ou ao trocar de conta): retoma alertas que ficaram guardados no aparelho.
   useEffect(() => {
     vivo.current = true;
@@ -263,5 +278,5 @@ export function usePanicoViewModel({
     };
   }, [armazenamento, usuarioId, observarAppState, enviarFila, pararContagem]);
 
-  return {estado, painelAberto, pendentes, acionar, cancelar, fechar};
+  return {estado, painelAberto, pendentes, acionar, cancelar, fechar, descartarPendentes};
 }

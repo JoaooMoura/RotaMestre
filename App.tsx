@@ -22,7 +22,9 @@ import {RegistroDeViagemProvider} from './src/viewmodels/ViagensViewModel';
 import {AtualizacaoProvider, dependenciasDaAtualizacaoPadrao} from './src/viewmodels/AtualizacaoViewModel';
 import {agendadorNativo} from './src/servicos/agendadorDeAtualizacao';
 import {NavegacaoProvider} from './src/viewmodels/NavegacaoViewModel';
+import {ConsentimentoProvider, useConsentimentoViewModel} from './src/viewmodels/ConsentimentoViewModel';
 import {PreferenciasProvider} from './src/viewmodels/PreferenciasViewModel';
+import {TelaConsentimento} from './src/telas/TelaConsentimento';
 import {SessaoProvider, useSessao} from './src/viewmodels/SessaoViewModel';
 
 const dependenciasDeAtualizacao = {...dependenciasDaAtualizacaoPadrao, agendador: agendadorNativo};
@@ -57,6 +59,11 @@ function ConteudoApp() {
     sair,
   } = useAppViewModel(sessao);
 
+  // Consentimento da localização (US12): só o motorista aceita. Sem o aceite o app não pede permissão de localização,
+  // não acompanha a posição, não a compartilha com o gestor e não grava o trajeto.
+  const consentimento = useConsentimentoViewModel(usuario?.papel === 'motorista' ? usuario.id : null);
+  const rastrear = consentimento.permiteRastrear;
+
   async function salvar(rota: Rota) {
     const resultado = await atualizarRota(rota);
     if (!resultado.ok && resultado.mensagem) {
@@ -72,6 +79,14 @@ function ConteudoApp() {
 
   if (!usuario) {
     return <TelaAutenticacao rotaBaixada={resumoBaixado} podeColetarSemEntrar={podeColetarSemEntrar} aoAbrirRotaBaixada={abrirRotaBaixada} />;
+  }
+
+  if (usuario.papel === 'motorista' && consentimento.estado === 'verificando') {
+    return <Carregando mensagem="Abrindo sua conta..." />;
+  }
+
+  if (usuario.papel === 'motorista' && consentimento.estado === 'pendente') {
+    return <TelaConsentimento aceitar={consentimento.aceitar} adiar={consentimento.adiar} />;
   }
 
   switch (estado.tipo) {
@@ -148,9 +163,10 @@ function ConteudoApp() {
   };
 
   return (
-    <LocalizacaoProvider ativo={rotaEmAndamento} dependencias={dependenciasLocalizacaoPadrao}>
-      <CompartilhamentoProvider ativo={compartilharPosicao} aoRotaMudar={() => atualizarSilenciosa({aceitarSemRota: true})}>
-        <RegistroDeViagemProvider viagem={viagemParaGravar} andamento={andamentoDaRota}>
+    <ConsentimentoProvider valor={consentimento}>
+    <LocalizacaoProvider ativo={rotaEmAndamento && rastrear} dependencias={dependenciasLocalizacaoPadrao}>
+      <CompartilhamentoProvider ativo={compartilharPosicao && rastrear} aoRotaMudar={() => atualizarSilenciosa({aceitarSemRota: true})}>
+        <RegistroDeViagemProvider viagem={rastrear ? viagemParaGravar : null} andamento={andamentoDaRota}>
           <NavegacaoProvider voz={servicoVozNativo} tela={servicoTelaNativo} alerta={servicoAlertaNativo}>
             <OfflineProvider valor={offline}>
               <AtualizacaoProvider ativo={atualizarEmSegundoPlano} dependencias={dependenciasDeAtualizacao}>
@@ -161,6 +177,7 @@ function ConteudoApp() {
         </RegistroDeViagemProvider>
       </CompartilhamentoProvider>
     </LocalizacaoProvider>
+    </ConsentimentoProvider>
   );
 }
 
